@@ -12,7 +12,7 @@
   };
 
   config.features.coding-agents.links =
-    { lib }:
+    { lib, packagedSkills }:
     let
       skillNames = lib.attrNames (
         lib.filterAttrs (
@@ -26,7 +26,7 @@
         ".local/share/claude/skills"
       ];
       antigravitySkills = ".local/share/antigravity/skills";
-      skills = lib.genAttrs skillNames (name: "skills/${name}");
+      skills = lib.genAttrs skillNames (name: "skills/${name}") // packagedSkills;
       linksFor =
         directories:
         lib.listToAttrs (

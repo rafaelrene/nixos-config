@@ -4,10 +4,19 @@ import argparse
 import json
 import os
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 
 def link_target(path):
     return Path(os.path.abspath(path.parent / os.readlink(path)))
+
+
+def is_packaged_skill(target, name):
+    return target.is_relative_to("/nix/store") and target.parts[4:] == (
+        "share",
+        "workstation-agent-skills",
+        name,
+    )
 
 
 def validate_directory(directory, home, conflicts):
@@ -55,7 +64,11 @@ def reconcile(home, source, manifest, check=False):
         validate_directory(dest.parent, home, conflicts)
         existing = moves.get(dest.parent, dest.parent) / dest.name
         if existing.is_symlink():
-            if link_target(existing) != target:
+            current = link_target(existing)
+            if current != target and not (
+                dest.parent in skill_directories
+                and is_packaged_skill(current, dest.name)
+            ):
                 conflicts.append(f"Unmanaged link: {existing}")
         elif existing.exists():
             conflicts.append(f"Preserving conflicting path: {existing}")
@@ -81,14 +94,20 @@ def reconcile(home, source, manifest, check=False):
         dest.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
         if not dest.is_symlink():
             dest.symlink_to(target)
+        elif link_target(dest) != target:
+            with TemporaryDirectory(dir=dest.parent) as temporary:
+                replacement = Path(temporary) / dest.name
+                replacement.symlink_to(target)
+                replacement.replace(dest)
 
     for directory in skill_directories:
         directory.mkdir(parents=True, exist_ok=True, mode=0o700)
         for dest in directory.iterdir():
-            if (
-                dest.is_symlink()
-                and dest not in links
-                and link_target(dest).parent == source / "skills"
+            if not dest.is_symlink() or dest in links:
+                continue
+            current = link_target(dest)
+            if current.parent == source / "skills" or is_packaged_skill(
+                current, dest.name
             ):
                 dest.unlink()
 

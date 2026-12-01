@@ -51,7 +51,7 @@ Codex, Claude Code, Antigravity, and T3 Code stage and activate independently.
 Devenv tracks upstream `main` and updates with `nup` and `nups`.
 
 Coding agents and T3 Code receive scheduled Nix updates. Other applications update
-manually through Nix. The frontend-design skill syncs from Anthropic with `ns -u`.
+manually through Nix. `ns -u` refreshes the frontend-design and Modern Web Guidance skills.
 Built-in application updaters are disabled where supported;
 apps manage their own plugins, extensions, tools, and content.
 

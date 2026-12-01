@@ -21,6 +21,18 @@ update_nodejs_checksums() {
   return 1
 }
 
+update_modern_web_guidance() {
+  local manifest="$checkout/modules/applications/modern-web-guidance/release.json" temporary release
+  release=$(curl --fail --silent --show-error --location --retry 3 https://registry.npmjs.org/modern-web-guidance/latest \
+    | jq -e 'select(.version | test("^[0-9]+[.][0-9]+[.][0-9]+$")) | select(.dist.integrity | test("^sha512-[A-Za-z0-9+/]{86}==$")) | {version, integrity: .dist.integrity}') || return
+  temporary=$(mktemp "${manifest}.XXXXXX") || return
+  if print -r -- "$release" >"$temporary" && mv -- "$temporary" "$manifest"; then
+    return 0
+  fi
+  rm -f -- "$temporary"
+  return 1
+}
+
 update_step 'refreshing Node.js checksums' update_nodejs_checksums || exit 2
 # Only exit 10 permits a system switch after independent staging failures.
 update_step 'refreshing flake inputs' nix flake update --refresh --flake "$checkout" || exit 2
@@ -28,6 +40,10 @@ update_step 'refreshing flake inputs' nix flake update --refresh --flake "$check
 failures=()
 if ! update_step 'syncing the frontend-design skill' zsh -f "$skill_updater" "$checkout"; then
   failures+=('frontend-design skill')
+fi
+if [[ -f "$checkout/modules/applications/modern-web-guidance/release.json" ]] \
+  && ! update_step 'refreshing Modern Web Guidance' update_modern_web_guidance; then
+  failures+=('Modern Web Guidance')
 fi
 
 agent_updaters=("${(@f)$(jq -r '.agents[]' <<<"$targets")}")
