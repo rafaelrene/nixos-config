@@ -23,7 +23,13 @@ in
           inherit pkgs profile;
           hostname = config.networking.hostName;
         };
-        sharedLinks = features.coding-agents.links { inherit lib; };
+        modernWebGuidance = pkgs.callPackage ../modern-web-guidance/_package.nix {
+          node = features.nodejs.package { inherit pkgs; };
+        };
+        sharedLinks = features.coding-agents.links {
+          inherit lib;
+          packagedSkills.modern-web-guidance = "${modernWebGuidance}/share/workstation-agent-skills/modern-web-guidance";
+        };
         agentLinkCommand =
           manifest:
           lib.escapeShellArgs [
@@ -127,7 +133,9 @@ in
                 # Keep existing Pi data reachable while activation prunes its managed links.
                 ".local/share/pi/agent" = ".pi/agent";
               };
-              links = lib.mapAttrs (_: path: "${source}/${path}") (sharedLinks.rules // sharedLinks.skillLinks);
+              links = lib.mapAttrs (_: path: if lib.hasPrefix "/" path then path else "${source}/${path}") (
+                sharedLinks.rules // sharedLinks.skillLinks
+              );
             };
             system.activationScripts = {
               preActivation.text = lib.mkBefore ''
@@ -187,7 +195,7 @@ in
               # An installed pre-split updater may still stage this output during the first switch.
               llm-agents = features.coding-agents.bundle { inherit pkgs profile; };
             };
-            environment.systemPackages = agents.packages;
+            environment.systemPackages = agents.packages ++ [ modernWebGuidance ];
           }
           (if platform == "nixos" then nixos else darwin)
         ];
