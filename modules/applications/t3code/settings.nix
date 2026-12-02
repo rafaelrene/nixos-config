@@ -20,6 +20,13 @@ in
       themes = features.t3code.themes { inherit lib pkgs; };
       plainThemeJSON = builtins.toJSON themes.plain;
       yorhaThemeJSON = builtins.toJSON themes.yorha;
+      nierThemeFiles = lib.concatMapAttrs (
+        name: type:
+        lib.optionalAttrs (type == "regular" && lib.hasSuffix ".json" name) {
+          "${name}" = ./nier-themes + "/${name}";
+          "${lib.removeSuffix ".json" name}.jpg" = ../../../wallpapers/nier-automata-dark-6o5qjl.jpg;
+        }
+      ) (builtins.readDir ./nier-themes);
       desktop = pkgs.writeText "t3code-desktop-settings.json" (
         builtins.toJSON {
           # Both native clients connect to the separately managed server.
@@ -73,7 +80,8 @@ in
         "${themes.plain.id}.json" = pkgs.writeText "t3code-workstation-theme.json" plainThemeJSON;
         "${themes.yorha.id}.json" = pkgs.writeText "t3code-yorha-theme.json" yorhaThemeJSON;
         "${themes.yorha.id}.jpg" = ../../../wallpapers/nier-automata-yorha-285v3m.jpg;
-      };
+      }
+      // nierThemeFiles;
       merge = ''. *= load("${server}") | del(.providerInstances["codex", "claudeAgent", "antigravity"].config.enabled)'';
       desktopMerge = ". *= load(\"${desktop}\")";
     };
