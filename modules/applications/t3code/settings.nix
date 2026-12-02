@@ -17,9 +17,8 @@ in
     let
       agentProfile = "${home}/.local/state/nix/profiles/llm-agents";
       executableSuffix = lib.optionalString pkgs.stdenv.hostPlatform.isDarwin "-executables";
-      themeJSON = features.t3code.theme { inherit lib pkgs; };
-      themeId = (builtins.fromJSON themeJSON).id;
-      theme = pkgs.writeText "t3code-workstation-theme.json" themeJSON;
+      themes = features.t3code.themes { inherit lib pkgs; };
+      themeJSON = builtins.toJSON themes.plain;
       desktop = pkgs.writeText "t3code-desktop-settings.json" (
         builtins.toJSON {
           # Both native clients connect to the separately managed server.
@@ -34,7 +33,7 @@ in
       server = pkgs.writeText "t3code-declared-settings.json" (
         builtins.toJSON {
           continueThreadsAfterServerUpdate = true;
-          defaultTheme = themeId;
+          defaultTheme = themes.plain.id;
           # Reapply the selection when the palette changes, not every restart.
           defaultThemeSetAt = builtins.hashString "sha256" themeJSON;
           providerInstances = {
@@ -68,10 +67,12 @@ in
         server
         desktop
         client
-        themeId
-        theme
         ;
-      themeBackground = ../../../wallpapers/nier-automata-yorha-285v3m.jpg;
+      themeFiles = {
+        "${themes.plain.id}.json" = pkgs.writeText "t3code-workstation-theme.json" themeJSON;
+        "${themes.yorha.id}.json" = pkgs.writeText "t3code-yorha-theme.json" (builtins.toJSON themes.yorha);
+        "${themes.yorha.id}.jpg" = ../../../wallpapers/nier-automata-yorha-285v3m.jpg;
+      };
       merge = ''. *= load("${server}") | del(.providerInstances["codex", "claudeAgent", "antigravity"].config.enabled)'';
       desktopMerge = ". *= load(\"${desktop}\")";
     };

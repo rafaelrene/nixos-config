@@ -15,8 +15,11 @@ let
       fi
       yq --inplace --output-format=json "$settingsMerge" "${base}/userdata/settings.json"
       # T3 only accepts regular files for published themes and their backgrounds.
-      install -Dm600 ${settings.themeBackground} "${base}/userdata/themes/${settings.themeId}.jpg"
-      install -Dm600 ${settings.theme} "${base}/userdata/themes/${settings.themeId}.json"
+      ${lib.concatStringsSep "\n" (
+        lib.mapAttrsToList (
+          name: source: ''install -Dm600 ${source} "${base}/userdata/themes/${name}"''
+        ) settings.themeFiles
+      )}
     '';
   commands =
     {

@@ -3,32 +3,26 @@ let
   inherit (config) features;
 in
 {
-  options.features.t3code.theme = lib.mkOption {
-    type = lib.types.functionTo lib.types.str;
-    description = "Generate the T3 Code theme JSON.";
+  options.features.t3code.themes = lib.mkOption {
+    type = lib.types.functionTo (lib.types.attrsOf lib.types.attrs);
+    description = "Generate shared T3 Code themes.";
   };
 
-  config.features.t3code.theme =
+  config.features.t3code.themes =
     { lib, pkgs }:
     let
       theme = features.theme { inherit lib pkgs; };
       colors = lib.mapAttrs (_: color: "#${color}") theme.colors;
       foreground = "#efedf6";
       mutedForeground = "#8f8e9a";
-      themeJSON = builtins.toJSON {
+      plain = {
         # Also accept this file in the desktop's native custom-theme importer.
         version = 1;
-        # A separate managed ID avoids shadowing by older client-local imports.
-        id = "workstation-yorha";
-        name = "${theme.name} · YoRHa";
+        id = "workstation";
+        inherit (theme) name;
         appearance = if theme.dark then "dark" else "light";
         canvas = colors.base;
         accent = "#${theme.accentColor}";
-        css = ''
-          [data-workspace-area="conversation"] {
-            background: var(--theme-background-image, none) center / cover no-repeat ${colors.base};
-          }
-        '';
         colors = {
           # Match Proserpina's imported palette, including its app-specific shades.
           canvas = colors.base;
@@ -91,5 +85,17 @@ in
         };
       };
     in
-    themeJSON;
+    {
+      inherit plain;
+      yorha = plain // {
+        # A separate managed ID avoids shadowing by older client-local imports.
+        id = "workstation-yorha";
+        name = "${theme.name} · YoRHa";
+        css = ''
+          [data-workspace-area="conversation"] {
+            background: var(--theme-background-image, none) center / cover no-repeat ${colors.base};
+          }
+        '';
+      };
+    };
 }
