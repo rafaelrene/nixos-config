@@ -1,7 +1,7 @@
 { config, ... }:
 let
   inherit (config) features;
-  mergeServerSettings =
+  applyServerSettings =
     {
       lib,
       settings,
@@ -14,6 +14,12 @@ let
         settingsMerge+=' | del(.sourceControlHosts.bitbucket, .bitbucket)'
       fi
       yq --inplace --output-format=json "$settingsMerge" "${base}/userdata/settings.json"
+      # T3 only accepts regular files for published themes and their backgrounds.
+      ${lib.concatStringsSep "\n" (
+        lib.mapAttrsToList (
+          name: source: ''install -Dm600 ${source} "${base}/userdata/themes/${name}"''
+        ) settings.themeFiles
+      )}
     '';
   commands =
     {
@@ -69,7 +75,6 @@ in
         config,
         lib,
         pkgs,
-        utils,
         ...
       }:
 
@@ -165,7 +170,7 @@ in
           ];
           text = ''
             umask 077
-            ${mergeServerSettings {
+            ${applyServerSettings {
               inherit lib settings;
               base = baseDir;
             }}
@@ -309,13 +314,6 @@ in
               };
               serviceConfig = {
                 EnvironmentFile = "-${baseDir}/bitbucket.env";
-                # Published theme files must be regular files: T3 rejects file symlinks.
-                ExecStartPre = utils.escapeSystemdExecArgs [
-                  "${pkgs.coreutils}/bin/install"
-                  "-Dm600"
-                  settings.theme
-                  "${baseDir}/userdata/themes/${settings.themeId}.json"
-                ];
                 ExecStart = lib.getExe runT3Code;
                 Restart = "always";
                 RestartSec = 3;
@@ -449,8 +447,7 @@ in
               export T3CODE_BITBUCKET_EMAIL="$bitbucketEmail" T3CODE_BITBUCKET_API_TOKEN="$bitbucketToken"
               unset bitbucketToken T3CODE_BITBUCKET_ACCESS_TOKEN
             fi
-            ${mergeServerSettings { inherit lib settings base; }}
-            install -m600 ${settings.theme} "${base}/userdata/themes/${settings.themeId}.json"
+            ${applyServerSettings { inherit lib settings base; }}
             mkdir -p "${state}"
             generation="${initial}"
             if test -x "${profile}/bin/t3"; then generation="$(readlink -f "${profile}")"; fi
