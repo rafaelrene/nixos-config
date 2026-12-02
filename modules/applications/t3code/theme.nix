@@ -19,11 +19,16 @@ in
         # Also accept this file in the desktop's native custom-theme importer.
         version = 1;
         # A separate managed ID avoids shadowing by older client-local imports.
-        id = "workstation";
-        inherit (theme) name;
+        id = "workstation-yorha";
+        name = "${theme.name} · YoRHa";
         appearance = if theme.dark then "dark" else "light";
         canvas = colors.base;
         accent = "#${theme.accentColor}";
+        css = ''
+          [data-workspace-area="conversation"] {
+            background: var(--theme-background-image, none) center / cover no-repeat ${colors.base};
+          }
+        '';
         colors = {
           # Match Proserpina's imported palette, including its app-specific shades.
           canvas = colors.base;

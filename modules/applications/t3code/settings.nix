@@ -71,6 +71,7 @@ in
         themeId
         theme
         ;
+      themeBackground = ../../../wallpapers/nier-automata-yorha-285v3m.jpg;
       merge = ''. *= load("${server}") | del(.providerInstances["codex", "claudeAgent", "antigravity"].config.enabled)'';
       desktopMerge = ". *= load(\"${desktop}\")";
     };
