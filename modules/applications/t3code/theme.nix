@@ -194,9 +194,19 @@ in
             }
           }
           [data-chat-header] {
-            background: rgb(19 17 13 / .78);
-            backdrop-filter: blur(12px);
             border-bottom: 1px solid rgb(214 195 142 / .16);
+          }
+          /* T3 and Pierre both mix change colors into the code surface. */
+          .diff-render-surface diffs-container {
+            --appearance-contrast-boost: 240%;
+            --diffs-addition-color-override: color-mix(in srgb, var(--diff-addition) 32%, #17140f);
+            --diffs-deletion-color-override: color-mix(in srgb, var(--diff-deletion) 32%, #17140f);
+            --diffs-fg-number-addition-override: var(--diff-addition-foreground);
+            --diffs-fg-number-deletion-override: var(--diff-deletion-foreground);
+          }
+          :root:not([data-diff-color-scheme="blue-orange"]) .diff-render-surface diffs-container {
+            --diff-addition: #79ffa2;
+            --diff-deletion: #ffa098;
           }
           [data-user-message-bubble] {
             border-radius: 10px;
