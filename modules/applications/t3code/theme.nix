@@ -87,6 +87,7 @@ in
     in
     {
       inherit plain;
+      lunarTear = builtins.fromJSON (builtins.readFile ./lunar-tear.json);
       yorha = {
         version = 1;
         id = "workstation-yorha";
