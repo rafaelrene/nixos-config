@@ -91,7 +91,7 @@ in
       yorha = {
         version = 1;
         id = "workstation-yorha";
-        name = "NieR Automata - YoRHa";
+        name = "NieR: Automata - YoRHa";
         appearance = "dark";
         canvas = "#17140f";
         accent = "#d6c38e";
