@@ -22,9 +22,6 @@ in
       checkout = "/data/code/nixos-config";
       codeRoot = "/data/code";
     };
-    networking.firewall.extraInputRules = ''
-      ip saddr 192.168.86.0/24 accept comment "Othinus trusted home subnet"
-    '';
     users.users.raf.openssh.authorizedKeys.keyFiles = [
       ../../modules/applications/openssh/othinus.pub
     ];

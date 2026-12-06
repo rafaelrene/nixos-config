@@ -22,7 +22,10 @@ in
       localHostName = "Proserpina";
       computerName = "proserpina";
     };
-    workstation.user = "rafael";
-    workstation.desktop.sessionPolicy = "manual-lock";
+    workstation = {
+      user = "rafael";
+      desktop.sessionPolicy = "manual-lock";
+      firewall.homeWifiProfile = "dd6db8c2350d7f45f48cb775fc24a6490d49729376eb080e87f961b2892b4ff8";
+    };
   };
 }

@@ -14,11 +14,7 @@ in
       ];
     };
 
-    # Keep the existing LAN rules; allow OpenSSH and T3Code over the tailnet too.
-    networking.firewall.interfaces.tailscale0.allowedTCPPorts = [
-      22
-      3773
-    ];
+    networking.firewall.trustedInterfaces = [ "tailscale0" ];
   };
 
   flake.modules.darwin.tailscale =

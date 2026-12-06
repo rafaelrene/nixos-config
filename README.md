@@ -15,7 +15,8 @@ development tools, and coding agents across three machines:
 - Native desktop applications, web app launchers, and local dictation on macOS.
 - Managed macOS app associations, login utilities, wallpaper, Finder defaults,
   and idle sleep prevention on AC and battery power.
-- SSH key provisioning and Tailscale access; filesystem snapshots on Othinus.
+- SSH key provisioning, trusted home Wi-Fi and Tailnet access, and default-deny
+  inbound firewall rules on other networks; filesystem snapshots on Othinus.
 
 ## Architecture
 
