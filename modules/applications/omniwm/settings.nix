@@ -50,12 +50,11 @@
         "expelWindowFromColumn" = "${caps}+]";
       }
       # OmniWM's numbered workspace and column action IDs run from 0 to 8.
-      # Command keeps workspace switches available during macOS Secure Input.
       // builtins.listToAttrs (
         lib.concatMap (index: [
           {
             name = "switchWorkspace.${toString index}";
-            value = "Command+Option+${toString (index + 1)}";
+            value = "Option+${toString (index + 1)}";
           }
           {
             name = "focusColumn.${toString index}";
