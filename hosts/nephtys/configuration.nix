@@ -37,6 +37,7 @@ in
       user = "raf";
       rex.defaultTerminal = true;
       desktop.sessionPolicy = "unattended";
+      firewall.homeWifiProfile = "57e1812abe4e86a238e5388fb721c684b0ab605b26266356404d1f5ba8dbc65a";
     };
   };
 }
