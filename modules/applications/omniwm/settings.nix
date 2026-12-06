@@ -39,7 +39,7 @@
         "moveColumnToWorkspaceDown" = "${caps}+Shift+PageDown";
         "toggleOverview" = "Option+0";
         "closeFocusedWindow" = "Option+Q";
-        "cycleSizeForward" = "${caps}+R";
+        "cycleSizeForward" = "Option+R";
         "cycleSizeBackward" = "${caps}+Shift+R";
         "setContainerPrimarySpan.decrease10Percent" = "${caps}+-";
         "setContainerPrimarySpan.increase10Percent" = "${caps}+=";
