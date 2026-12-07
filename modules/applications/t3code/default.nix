@@ -402,6 +402,7 @@ in
             ;
           desktop = client;
           serverConfiguration = lib.getExe run;
+          pruneStaged = config.workstation.nix.generationRetention != null;
         };
         updater = features.t3code.update {
           hostname = config.networking.hostName;
@@ -543,6 +544,7 @@ in
         ];
         environment.variables.T3CODE_HOME = base;
         workstation.stateAliases.".local/share/t3code" = ".t3";
+        workstation.nix.rollingProfiles = [ profile ];
         launchd.user.envVariables = {
           T3CODE_HOME = base;
           T3CODE_DISABLE_AUTO_UPDATE = "true";

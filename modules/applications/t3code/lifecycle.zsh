@@ -15,6 +15,7 @@ done
 # jq's // also treats false as absent.
 settings_home=$(jq -er '.home' <<<"$settings") || exit
 darwin=$(jq -r '.darwin | tostring' <<<"$settings") || exit
+prune_staged=$(jq -r '.pruneStaged // false' <<<"$settings") || exit
 failure=''
 fail() {
   failure=$1
@@ -31,6 +32,12 @@ active() {
   local target
   target=$(generation "$profile") || return
   print -r -- "${target:-$initial}"
+}
+stage_generation() {
+  run nix build --no-link --profile "$staged" "$1" || return
+  if [[ "$prune_staged" == true ]]; then
+    nix-env --profile "$staged" --delete-generations old || print -u2 -- 'Staged profile pruning failed; daily garbage collection will retry.'
+  fi
 }
 install_executables() {
   [[ "$darwin" == true ]] || return 0
@@ -295,7 +302,7 @@ recover() {
   # Old journals have no generation number. Nix can still restore their store path.
   desktop_action prepare "$old" || return
   apply_generation "$old" "$reopen" "$version" || return
-  run nix build --no-link --profile "$staged" "$old" || return
+  stage_generation "$old" || return
   if [[ "$target" != "$old" ]]; then block "$target" || return; fi
   clear_journal || return
   print -- 'T3 Code: the previous release is running. Database files were left untouched.'
@@ -342,7 +349,7 @@ activate() {
     return
   fi
   if [[ "$rollback" == true ]]; then
-    run nix build --no-link --profile "$staged" "$target" || return
+    stage_generation "$target" || return
     if [[ "$old" != "$target" ]]; then block "$old" || return; fi
   fi
   clear_journal || return
@@ -357,7 +364,7 @@ perform() {
     stage)
       target=${1:?A release generation is required}
       if is_blocked "$target"; then fail 'This T3 Code generation failed or was rolled back; leaving the working release installed.'; return; fi
-      run nix build --no-link --profile "$staged" "$target"
+      stage_generation "$target"
       ;;
     seed)
       target=$(generation "$profile") || return

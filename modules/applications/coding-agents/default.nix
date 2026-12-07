@@ -22,6 +22,7 @@ in
         agents = features.coding-agents.packages {
           inherit pkgs profile;
           hostname = config.networking.hostName;
+          pruneStaged = platform == "darwin" && config.workstation.nix.generationRetention != null;
         };
         modernWebGuidance = pkgs.callPackage ../modern-web-guidance/_package.nix {
           node = features.nodejs.package { inherit pkgs; };
@@ -129,6 +130,7 @@ in
             # XDG paths alias existing application homes. No credentials,
             # sessions, or local settings are copied, moved, or put in the Nix store.
             workstation = {
+              nix.rollingProfiles = lib.attrValues agents.profiles;
               stateAliases = {
                 # Keep existing Pi data reachable while activation prunes its managed links.
                 ".local/share/pi/agent" = ".pi/agent";

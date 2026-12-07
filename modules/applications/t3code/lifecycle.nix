@@ -17,6 +17,7 @@
       desktop,
       serverConfiguration,
       initial ? null,
+      pruneStaged ? false,
     }:
     let
       runtimes = config.features.shell.runtimes { inherit pkgs; };
@@ -50,24 +51,27 @@
             '';
       };
       settings = pkgs.writeText "t3code-lifecycle.json" (
-        builtins.toJSON {
-          inherit
-            home
-            darwin
-            state
-            serverConfiguration
-            ;
-          initial = if initial == null then null else toString initial;
-          profile = "${home}/.local/state/nix/profiles/t3code";
-          staged = "${home}/.local/state/nix/profiles/t3code-staged";
-          desktopApp = "${home}/Applications/T3 Code.app";
-          desktopCommand = if darwin then lib.getExe desktopSupport else null;
-          spawn = lib.getExe spawn;
-          processCommand = if darwin then "/bin/ps" else "${pkgs.procps}/bin/ps";
-          serviceCommand = if darwin then "/bin/launchctl" else "${pkgs.systemd}/bin/systemctl";
-          serviceFile = "${home}/Library/LaunchAgents/org.nixos.t3code.plist";
-          healthUrl = "http://127.0.0.1:3773/.well-known/t3/environment";
-        }
+        builtins.toJSON (
+          {
+            inherit
+              home
+              darwin
+              state
+              serverConfiguration
+              ;
+            initial = if initial == null then null else toString initial;
+            profile = "${home}/.local/state/nix/profiles/t3code";
+            staged = "${home}/.local/state/nix/profiles/t3code-staged";
+            desktopApp = "${home}/Applications/T3 Code.app";
+            desktopCommand = if darwin then lib.getExe desktopSupport else null;
+            spawn = lib.getExe spawn;
+            processCommand = if darwin then "/bin/ps" else "${pkgs.procps}/bin/ps";
+            serviceCommand = if darwin then "/bin/launchctl" else "${pkgs.systemd}/bin/systemctl";
+            serviceFile = "${home}/Library/LaunchAgents/org.nixos.t3code.plist";
+            healthUrl = "http://127.0.0.1:3773/.well-known/t3/environment";
+          }
+          // lib.optionalAttrs pruneStaged { inherit pruneStaged; }
+        )
       );
     in
     config.features.shell.application {

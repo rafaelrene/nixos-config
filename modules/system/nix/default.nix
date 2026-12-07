@@ -91,29 +91,97 @@ in
       let
         home = config.users.users.${config.workstation.user}.home;
         runtimes = features.shell.runtimes { inherit pkgs; };
+        retention = config.workstation.nix.generationRetention;
+        collectGarbage = "${runtimes.directory}/nix-collect-garbage ${config.nix.gc.options}";
+        pruneProfile = profile: count: ''
+          if [ -e ${lib.escapeShellArg profile} ]; then
+            ${runtimes.directory}/nix-env --profile ${lib.escapeShellArg profile} --delete-generations ${count}
+          fi
+        '';
+        gcCommand =
+          name: pruning:
+          lib.getExe (
+            features.shell.application {
+              inherit pkgs name;
+              text = ''
+                ${pruning}
+                exec ${collectGarbage}
+              '';
+            }
+          );
       in
       {
         imports = [ shared ];
-        nix.settings.trusted-users = [ "root" ];
-        nix.gc.interval = {
-          Hour = 3;
-          Minute = 0;
+        options.workstation.nix = {
+          generationRetention = lib.mkOption {
+            type = lib.types.nullOr (
+              lib.types.submodule {
+                options = {
+                  system = lib.mkOption {
+                    type = lib.types.ints.positive;
+                    description = "System generations to retain, including the current generation.";
+                  };
+                  active = lib.mkOption {
+                    type = lib.types.ints.positive;
+                    description = "Active application generations to retain, including the current generation.";
+                  };
+                };
+              }
+            );
+            default = null;
+            description = "Retain managed profiles by generation count instead of age, keeping only the current staged release.";
+          };
+          rollingProfiles = lib.mkOption {
+            type = lib.types.listOf lib.types.str;
+            default = [ ];
+            internal = true;
+            description = "Managed rolling application profiles with a corresponding staged profile.";
+          };
         };
-        launchd = lib.mkIf config.nix.gc.automatic {
-          # Also collect after boot/login when the daily interval was missed.
-          daemons.nix-gc.serviceConfig.RunAtLoad = lib.mkForce true;
-          user.agents.nix-user-gc = {
-            environment = {
-              HOME = home;
-              XDG_STATE_HOME = "${home}/.local/state";
+        config = {
+          nix.settings.trusted-users = [ "root" ];
+          nix.gc = {
+            options = lib.mkIf (retention != null) (lib.mkForce "");
+            interval = {
+              Hour = 3;
+              Minute = 0;
             };
-            command = "${runtimes.directory}/nix-collect-garbage ${config.nix.gc.options}";
-            serviceConfig = {
-              RunAtLoad = true;
-              StartCalendarInterval = config.nix.gc.interval;
-              ProcessType = "Background";
-              StandardOutPath = "${home}/.local/state/nix-darwin/nix-user-gc.log";
-              StandardErrorPath = "${home}/.local/state/nix-darwin/nix-user-gc.log";
+          };
+          launchd = lib.mkIf config.nix.gc.automatic {
+            daemons.nix-gc = {
+              command = lib.mkForce (
+                if retention == null then
+                  collectGarbage
+                else
+                  gcCommand "nix-system-gc" (
+                    pruneProfile "/nix/var/nix/profiles/system" "+${toString retention.system}"
+                  )
+              );
+              # Also collect after boot/login when the daily interval was missed.
+              serviceConfig.RunAtLoad = lib.mkForce true;
+            };
+            user.agents.nix-user-gc = {
+              environment = {
+                HOME = home;
+                XDG_STATE_HOME = "${home}/.local/state";
+              };
+              command =
+                if retention == null then
+                  collectGarbage
+                else
+                  gcCommand "nix-user-gc" (
+                    lib.concatMapStringsSep "\n" (
+                      profile:
+                      pruneProfile profile "+${toString retention.active}" + pruneProfile "${profile}-staged" "old"
+                    ) config.workstation.nix.rollingProfiles
+                  );
+              serviceConfig = {
+                RunAtLoad = true;
+                StartCalendarInterval = config.nix.gc.interval;
+                ProcessType = "Background";
+                StandardOutPath = "${home}/.local/state/nix-darwin/nix-user-gc.log";
+                StandardErrorPath = "${home}/.local/state/nix-darwin/nix-user-gc.log";
+              };
             };
           };
         };

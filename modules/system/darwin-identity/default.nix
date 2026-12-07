@@ -93,9 +93,6 @@ in
             # The executable path stays fixed; package changes still reload the job.
             serviceConfig.EnvironmentVariables.NIX_DARWIN_PACKAGE = toString config.nix.package;
           };
-          nix-gc = lib.mkIf config.nix.gc.automatic {
-            command = lib.mkForce "${runtimes.directory}/nix-collect-garbage ${config.nix.gc.options}";
-          };
         };
         system = {
           build = {

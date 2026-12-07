@@ -13,6 +13,7 @@ in
       pkgs,
       profile,
       hostname,
+      pruneStaged ? false,
     }:
     let
       agents = {
@@ -44,7 +45,12 @@ in
       updaters = lib.mapAttrs (
         name: agent:
         features.coding-agents.update {
-          inherit pkgs hostname name;
+          inherit
+            pkgs
+            hostname
+            name
+            pruneStaged
+            ;
           inherit (agent) title;
           commandName = "update-${agent.executable}";
           profile = profiles.${name};
