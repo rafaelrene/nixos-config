@@ -188,6 +188,7 @@ in
         ];
         config = lib.mkMerge [
           {
+            workstation.nix.rollingProfiles = lib.attrValues agents.profiles;
             system.build = agents.bundles // {
               codexUpdater = agents.updaters.codex;
               claudeUpdater = agents.updaters.claude-code;

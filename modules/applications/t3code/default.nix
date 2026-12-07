@@ -215,6 +215,7 @@ in
           t3codeActivator = activate;
         };
         environment.variables.T3CODE_HOME = "$HOME/.local/share/t3code";
+        workstation.nix.rollingProfiles = [ profile ];
         environment.systemPackages = [
           t3Command
           updateT3Code
@@ -543,6 +544,7 @@ in
         ];
         environment.variables.T3CODE_HOME = base;
         workstation.stateAliases.".local/share/t3code" = ".t3";
+        workstation.nix.rollingProfiles = [ profile ];
         launchd.user.envVariables = {
           T3CODE_HOME = base;
           T3CODE_DISABLE_AUTO_UPDATE = "true";
