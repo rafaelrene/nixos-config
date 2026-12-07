@@ -1,9 +1,4 @@
-{
-  config,
-  inputs,
-  lib,
-  ...
-}:
+{ config, inputs, ... }:
 let
   modules = config.features.modulesFor "darwin";
 in
@@ -18,10 +13,6 @@ in
     ];
 
     nixpkgs.hostPlatform = "aarch64-darwin";
-    nix.settings = {
-      min-free = lib.mkForce (40 * 1024 * 1024 * 1024);
-      max-free = lib.mkForce (60 * 1024 * 1024 * 1024);
-    };
     system.stateVersion = 6;
     users.users.rafael.openssh.authorizedKeys.keyFiles = [
       ../../modules/applications/openssh/proserpina.pub

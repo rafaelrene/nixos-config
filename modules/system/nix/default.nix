@@ -28,8 +28,8 @@ in
       config.nixpkgs.config.allowUnfree = true;
       config.nix = {
         settings = {
-          min-free = 10 * 1024 * 1024 * 1024;
-          max-free = 20 * 1024 * 1024 * 1024;
+          min-free = 40 * 1024 * 1024 * 1024;
+          max-free = 60 * 1024 * 1024 * 1024;
           experimental-features = [
             "nix-command"
             "flakes"
