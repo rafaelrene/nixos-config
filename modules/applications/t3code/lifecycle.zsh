@@ -15,7 +15,6 @@ done
 # jq's // also treats false as absent.
 settings_home=$(jq -er '.home' <<<"$settings") || exit
 darwin=$(jq -r '.darwin | tostring' <<<"$settings") || exit
-prune_staged=$(jq -r '.pruneStaged // false' <<<"$settings") || exit
 failure=''
 fail() {
   failure=$1
@@ -35,9 +34,7 @@ active() {
 }
 stage_generation() {
   run nix build --no-link --profile "$staged" "$1" || return
-  if [[ "$prune_staged" == true ]]; then
-    nix-env --profile "$staged" --delete-generations old || print -u2 -- 'Staged profile pruning failed; daily garbage collection will retry.'
-  fi
+  nix-env --profile "$staged" --delete-generations old || print -u2 -- 'Staged profile pruning failed; daily garbage collection will retry.'
 }
 install_executables() {
   [[ "$darwin" == true ]] || return 0

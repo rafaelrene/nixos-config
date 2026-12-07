@@ -215,6 +215,7 @@ in
           t3codeActivator = activate;
         };
         environment.variables.T3CODE_HOME = "$HOME/.local/share/t3code";
+        workstation.nix.rollingProfiles = [ profile ];
         environment.systemPackages = [
           t3Command
           updateT3Code
@@ -402,7 +403,6 @@ in
             ;
           desktop = client;
           serverConfiguration = lib.getExe run;
-          pruneStaged = config.workstation.nix.generationRetention != null;
         };
         updater = features.t3code.update {
           hostname = config.networking.hostName;

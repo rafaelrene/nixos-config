@@ -86,9 +86,7 @@ fi
 mkdir -p "${staged:h}"
 previous=$(readlink -e "$staged" 2>/dev/null) || previous=''
 update_step 'building and staging coding agents' nix build --print-build-logs --no-link --profile "$staged" "${build_options[@]}" "$build_source#$output" || exit $?
-if [[ "$(jq -r '.pruneStaged // false' <<<"$settings")" == true ]]; then
-  nix-env --profile "$staged" --delete-generations old || print -u2 -- 'Staged profile pruning failed; daily garbage collection will retry.'
-fi
+nix-env --profile "$staged" --delete-generations old || print -u2 -- 'Staged profile pruning failed; daily garbage collection will retry.'
 print -- 'Release staged.'
 if [[ "$(readlink -e "$staged")" != "$previous" ]]; then
   versions=$(jq -er '.versions | to_entries | map("\(.key) \(.value)") | join(", ")' "$staged/share/llm-agents/release.json")

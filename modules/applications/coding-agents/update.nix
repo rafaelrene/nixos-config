@@ -19,7 +19,6 @@
       commandName,
       title,
       initial,
-      pruneStaged ? false,
       flake ? "github:numtide/llm-agents.nix",
     }:
     let
@@ -46,7 +45,6 @@
             staged = "${profile}-staged";
           }
           // lib.optionalAttrs (initial != null) { initial = toString initial; }
-          // lib.optionalAttrs pruneStaged { inherit pruneStaged; }
         )
       );
     in
