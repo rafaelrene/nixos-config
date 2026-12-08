@@ -585,7 +585,10 @@ in
               ];
               # Switches load jobs before the Nix daemon is ready. Use the schedule.
               RunAtLoad = false;
-              StartInterval = 10800;
+              StartCalendarInterval = lib.genList (i: {
+                Hour = i * 3;
+                Minute = 0;
+              }) 8;
               ProcessType = "Background";
               StandardOutPath = "${logs}/t3code-update.log";
               StandardErrorPath = "${logs}/t3code-update.log";
