@@ -56,12 +56,19 @@ in
         substituteInPlace "$out/init.luau" \
           --replace-fail 'if not m.compact then' 'if not m.compact and workspace.focused then'
       '';
+      notificationsWidget = pkgs.runCommand "omniwm-notifications-widget" { } ''
+        source=${package}/Applications/OmniWM.app/Contents/Resources/OmniWM_OmniWM.bundle/Contents/Resources/ShellDefault/widgets/notifications
+        mkdir -p "$out"
+        cat "$source/init.luau" ${./notifications-refresh.lua} > "$out/init.luau"
+        cp "$source/settings.luau" "$out/settings.luau"
+      '';
       installSettings = features.shell.darwinApplication {
         inherit pkgs;
         name = "install-omniwm-settings";
         text = ''
           directory=$1
           ${pkgs.coreutils}/bin/mkdir -p "$directory/shell/widgets/workspaces"
+          ${pkgs.coreutils}/bin/mkdir -p "$directory/shell/widgets/notifications"
           install_file() {
             source=$1
             destination=$2
@@ -73,6 +80,8 @@ in
           install_file ${shellFile} "$directory/shell/shell.luau"
           install_file ${workspacesWidget}/init.luau "$directory/shell/widgets/workspaces/init.luau"
           install_file ${workspacesWidget}/settings.luau "$directory/shell/widgets/workspaces/settings.luau"
+          install_file ${notificationsWidget}/init.luau "$directory/shell/widgets/notifications/init.luau"
+          install_file ${notificationsWidget}/settings.luau "$directory/shell/widgets/notifications/settings.luau"
         '';
       };
       # IDs in com.apple.symbolichotkeys.
@@ -106,6 +115,7 @@ in
           OMNIWM_SETTINGS = toString settingsFile;
           OMNIWM_SHELL = toString shellFile;
           OMNIWM_WORKSPACES_WIDGET = toString workspacesWidget;
+          OMNIWM_NOTIFICATIONS_WIDGET = toString notificationsWidget;
         };
         RunAtLoad = true;
         KeepAlive.Crashed = true;
