@@ -25,9 +25,10 @@
       # them; the signed bundle retains the actual application version.
       version = "rolling-${builtins.substring 0 12 (builtins.hashString "sha256" source.narHash)}";
       src = source;
-      nativeBuildInputs = [ pkgs.undmg ];
+      nativeBuildInputs = [ pkgs._7zz ];
       unpackPhase = ''
-        undmg "$src"
+        7zz x -snld "$src"
+        mv */*.app "Rex Beta.app"
       '';
       dontBuild = true;
       dontFixup = true; # Preserve the vendor signature, including the bundled server.
