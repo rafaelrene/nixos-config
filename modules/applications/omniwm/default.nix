@@ -1,4 +1,9 @@
-{ config, withSystem, ... }:
+{
+  config,
+  inputs,
+  withSystem,
+  ...
+}:
 let
   inherit (config) features;
 in
@@ -12,11 +17,11 @@ in
     }:
     let
       unstable = withSystem pkgs.stdenv.hostPlatform.system ({ unstable, ... }: unstable);
+      release = builtins.fromJSON (builtins.readFile inputs.omniwm-canary);
       package = unstable.omniwm.overrideAttrs {
-        version = "0.9.0-canary-20261209";
+        version = "canary-${release.version}";
         src = pkgs.fetchurl {
-          url = "https://github.com/OmniNull/OmniWM/releases/download/canary-20261209-0415-48226640746-1/OmniWM-canary-canary-20261209-0415-48226640746-1.zip";
-          hash = "sha256-hSCPZ8tZ00l2vT+KDqMJoA9Qsb2ETv7Yr3kwbdSY7Gk=";
+          inherit (release) url sha256;
         };
       };
       home = config.users.users.${config.system.primaryUser}.home;

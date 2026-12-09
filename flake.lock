@@ -535,6 +535,18 @@
         "type": "github"
       }
     },
+    "omniwm-canary": {
+      "flake": false,
+      "locked": {
+        "narHash": "sha256-XPK4BzoUQnBaDEz9WVhcZNf3K8bb/UKCIJvmeh/l9MQ=",
+        "type": "file",
+        "url": "https://formulae.brew.sh/api/cask/omniwm@canary.json"
+      },
+      "original": {
+        "type": "file",
+        "url": "https://formulae.brew.sh/api/cask/omniwm@canary.json"
+      }
+    },
     "rex-download": {
       "flake": false,
       "locked": {
@@ -579,6 +591,7 @@
         "nixpkgs": "nixpkgs_3",
         "nixpkgs-darwin": "nixpkgs-darwin",
         "nixpkgs-unstable": "nixpkgs-unstable",
+        "omniwm-canary": "omniwm-canary",
         "rex-download": "rex-download",
         "rex-linux": "rex-linux",
         "rust-overlay": "rust-overlay_2",
