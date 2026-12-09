@@ -56,13 +56,19 @@ in
           ''
             #!/usr/bin/env -i /bin/bash
             # shellcheck shell=bash disable=SC2096
+            if [ "$(/usr/bin/id -u)" -ne 0 ]; then
+              printf >&2 'activate must be run as root\n'
+              exit 2
+            fi
             if [ "$BASH" != ${lib.escapeShellArg runtimes.bash} ]; then
-              if [ "$(/usr/bin/id -u)" -ne 0 ]; then
-                printf >&2 'activate must be run as root\n'
-                exit 2
-              fi
               /usr/bin/python3 ${../darwin-identity/install.py} ${config.system.build.darwinIdentityManifest} bootstrap || exit $?
               exec ${runtimes.bash} "$0" "$@"
+            fi
+            if [ "''${1-}" = --launchd-activation ]; then
+              shift
+            elif [ "''${checkActivation:-0}" != 1 ]; then
+              exec ${runtimes.bash} ${./launchd-activation.sh} \
+                ${runtimes.bash} "$0" --launchd-activation "$@"
             fi
           ''
           + lib.removePrefix activationShebang activation;
