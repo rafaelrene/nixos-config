@@ -13,10 +13,10 @@ in
     let
       unstable = withSystem pkgs.stdenv.hostPlatform.system ({ unstable, ... }: unstable);
       package = unstable.omniwm.overrideAttrs {
-        version = "0.9.0";
+        version = "0.9.0-canary-20261209";
         src = pkgs.fetchurl {
-          url = "https://github.com/OmniNull/OmniWM/releases/download/v0.9.0/OmniWM-v0.9.0.zip";
-          hash = "sha256-yASw8mAXBvRs58Ue3xcy1Kjh4R0INDnNnsOZqyqCkVc=";
+          url = "https://github.com/OmniNull/OmniWM/releases/download/canary-20261209-0415-48226640746-1/OmniWM-canary-canary-20261209-0415-48226640746-1.zip";
+          hash = "sha256-hSCPZ8tZ00l2vT+KDqMJoA9Qsb2ETv7Yr3kwbdSY7Gk=";
         };
       };
       home = config.users.users.${config.system.primaryUser}.home;
