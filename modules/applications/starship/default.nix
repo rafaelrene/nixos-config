@@ -15,18 +15,26 @@ let
       );
     in
     starshipConfig;
-  common = { lib, pkgs, ... }: {
-    environment.systemPackages = [ pkgs.starship ];
-    environment.variables.STARSHIP_CONFIG = "$HOME/.config/starship/starship.toml";
-    programs.zsh.promptInit = ''
-      eval "$(${
+  common =
+    { lib, pkgs, ... }:
+    let
+      executable =
         if pkgs.stdenv.hostPlatform.isDarwin then
           "${(features.shell.runtimes { inherit pkgs; }).directory}/starship"
         else
-          lib.getExe pkgs.starship
-      } init zsh)"
-    '';
-  };
+          lib.getExe pkgs.starship;
+      initialization = pkgs.runCommand "starship-zsh-init" { } ''
+        ${lib.getExe pkgs.starship} init zsh --print-full-init > "$out"
+        substituteInPlace "$out" --replace-fail '${lib.getExe pkgs.starship}' '${executable}'
+      '';
+    in
+    {
+      environment.systemPackages = [ pkgs.starship ];
+      environment.variables.STARSHIP_CONFIG = "$HOME/.config/starship/starship.toml";
+      programs.zsh.promptInit = ''
+        source ${initialization}
+      '';
+    };
 in
 {
   flake.modules.nixos.starship =
