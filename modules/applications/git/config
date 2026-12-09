@@ -17,6 +17,7 @@
   whitespace = -trailing-space
   autocrlf = false
   eol = lf
+  untrackedCache = true
 
 [interactive]
   diffFilter = delta --color-only
