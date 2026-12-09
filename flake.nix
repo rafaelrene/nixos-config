@@ -23,6 +23,10 @@
       url = "file+https://formulae.brew.sh/api/cask/omniwm@canary.json";
       flake = false;
     };
+    telegram-release = {
+      url = "file+https://formulae.brew.sh/api/cask/telegram.json";
+      flake = false;
+    };
     # These upstream URLs are overwritten. Archive locked inputs with
     # `nix flake archive` to reproduce superseded downloads on another machine.
     google-drive-download = {

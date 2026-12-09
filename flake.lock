@@ -596,6 +596,7 @@
         "rex-linux": "rex-linux",
         "rust-overlay": "rust-overlay_2",
         "t3-release": "t3-release",
+        "telegram-release": "telegram-release",
         "viber-download": "viber-download",
         "zen-browser": "zen-browser"
       }
@@ -682,6 +683,18 @@
         "type": "path"
       },
       "parent": []
+    },
+    "telegram-release": {
+      "flake": false,
+      "locked": {
+        "narHash": "sha256-54Ik9NpDBPZvwllU3KKvDUGfNehq46U1QhdnaLn/t4c=",
+        "type": "file",
+        "url": "https://formulae.brew.sh/api/cask/telegram.json"
+      },
+      "original": {
+        "type": "file",
+        "url": "https://formulae.brew.sh/api/cask/telegram.json"
+      }
     },
     "treefmt-nix": {
       "inputs": {
