@@ -18,6 +18,7 @@ let
   common =
     { lib, pkgs, ... }:
     let
+      theme = features.theme { inherit lib pkgs; };
       executable =
         if pkgs.stdenv.hostPlatform.isDarwin then
           "${(features.shell.runtimes { inherit pkgs; }).directory}/starship"
@@ -33,6 +34,7 @@ let
       environment.variables.STARSHIP_CONFIG = "$HOME/.config/starship/starship.toml";
       programs.zsh.promptInit = ''
         source ${initialization}
+        RPROMPT='%B%F{#${theme.colors.yellow}} at %*%f%b'
       '';
     };
 in

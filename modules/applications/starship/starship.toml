@@ -3,10 +3,10 @@
 
 format = '''
 $directory(\[$git_branch(\($git_commit\))(:$git_status( | $git_state))\])( | $jobs)( | $all)
-$username$hostname[$character](bold green)
+(\($cmd_duration\))$username$hostname[$character](bold green)
 '''
 
-right_format = '(\($cmd_duration\))$time'
+right_format = ''
 
 # Inserts a blank line between shell prompts# Use custom format
 add_newline = true
@@ -107,7 +107,7 @@ format = '[$symbol$status]($style)'
 format = '[as $symbol]($style)'
 
 [time]
-disabled = false
+disabled = true
 time_format = '%T'
 format = '[ at $time]($style)'
 
