@@ -179,6 +179,13 @@
           "ch.protonmail.drive"
           "io.filen.desktop"
           "io.tailscale.ipn.macsys"
+          "com.superlogical.rex"
+          "me.proton.pass.electron"
+          "cc.ffitch.shottr"
+          "com.gifox.gifox2"
+          "com.typewhisper.mac"
+          "com.viber.osx"
+          "com.raycast.macos"
         ];
       };
       hotkeys = lib.mapAttrsToList (id: binding: { inherit id binding; }) bindings;
