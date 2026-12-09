@@ -15,8 +15,10 @@ let
       programs.zsh = {
         enable = true;
         enableCompletion = true;
+        enableGlobalCompInit = false;
         histFile = "$HOME/.local/state/zsh/history";
         interactiveShellInit = lib.mkOrder 900 ''
+          ${lib.optionalString config.programs.zsh.enableCompletion "source ${./completion.zsh} ${pkgs.coreutils}/bin/sha256sum"}
           source ${./config.zsh}
         '';
         # Global Nix configuration replaces zsh's first-run setup wizard.
@@ -62,12 +64,9 @@ in
         };
       };
       programs.zsh = {
-        # Darwin runs compinit after interactiveShellInit; CLI integrations need it first.
-        enableGlobalCompInit = false;
         interactiveShellInit = lib.mkBefore ''
           # Darwin only installs environment aliases in login shells by default.
           ${config.system.build.setAliases.text}
-          ${lib.optionalString config.programs.zsh.enableCompletion "autoload -U compinit && compinit"}
         '';
       };
       # Only shell settings are managed for the existing macOS administrator.

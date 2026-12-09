@@ -1,6 +1,5 @@
-{ config, inputs, ... }:
+{ inputs, ... }:
 let
-  inherit (config) features;
   common =
     {
       config,
@@ -10,12 +9,6 @@ let
     }:
     let
       home = config.users.users.${config.workstation.user}.home;
-      runtimes = features.shell.runtimes { inherit pkgs; };
-      executable =
-        if pkgs.stdenv.hostPlatform.isDarwin then
-          "${runtimes.directory}/devenv"
-        else
-          lib.getExe pkgs.devenv;
       trustedRoots = [
         "${home}/.local/share/t3code/worktrees"
       ]
@@ -27,6 +20,11 @@ let
           [ (lib.concatMapStringsSep " " lib.escapeShellArg trustedRoots) ]
           (builtins.readFile ./trust-t3.zsh)
       );
+      hook = pkgs.runCommand "devenv-hooks" { } ''
+        mkdir -p "$out"
+        ${lib.getExe pkgs.devenv} hook zsh > "$out/default.zsh"
+        ${lib.getExe pkgs.devenv} hook zsh -- --no-tui --no-reload > "$out/t3.zsh"
+      '';
     in
     {
       environment.systemPackages = [ pkgs.devenv ];
@@ -34,9 +32,9 @@ let
         # T3 queues project scripts before the first prompt. Devenv's terminal
         # UI and reload session can consume that input during activation.
         if [[ -n "''${T3CODE_PROJECT_ROOT:-}" ]]; then
-          eval "$(${executable} hook zsh -- --no-tui --no-reload)"
+          source ${hook}/t3.zsh
         else
-          eval "$(${executable} hook zsh)"
+          source ${hook}/default.zsh
         fi
         source ${trustHook}
 
