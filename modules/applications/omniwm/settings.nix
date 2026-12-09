@@ -7,10 +7,6 @@
   config.features.omniwm.settings =
     { lib, pkgs }:
     let
-      # OmniWM v0.7.6 (schema 4), with app rules declared below instead.
-      # Keep the schema current: reapplying old settings exhausts migration backups.
-      # Its strict schema requires every action, including unassigned hotkeys.
-      defaults = builtins.fromJSON (builtins.readFile ./defaults.json);
       theme = config.features.theme { inherit lib pkgs; };
       color = hex: {
         red = lib.fromHexString (builtins.substring 0 2 hex) / 255.0;
@@ -41,8 +37,8 @@
         "closeFocusedWindow" = "Option+Q";
         "cycleSizeForward" = "Option+R";
         "cycleSizeBackward" = "${caps}+Shift+R";
-        "setContainerPrimarySpan.decrease10Percent" = "${caps}+-";
-        "setContainerPrimarySpan.increase10Percent" = "${caps}+=";
+        "resizeContainerPrimarySpan.shrink" = "${caps}+-";
+        "resizeContainerPrimarySpan.grow" = "${caps}+=";
         "toggleContainerFullPrimarySpan" = "${caps}+F";
         "toggleFullscreen" = "${caps}+Shift+F";
         "toggleFocusedWindowFloating" = "${caps}+V";
@@ -67,10 +63,7 @@
         ]) (lib.range 0 8)
       );
     in
-    assert lib.assertMsg (builtins.all (id: builtins.elem id (map (entry: entry.id) defaults.hotkeys)) (
-      builtins.attrNames bindings
-    )) "An OmniWM shortcut refers to an unknown action in defaults.json";
-    lib.recursiveUpdate defaults {
+    {
       appRules = [
         {
           id = "7876C9EF-437E-4D4F-9C27-B1B02F4AABCE";
@@ -146,6 +139,7 @@
         infiniteLoop = true;
         visibleContainerCount = 1;
         centerFocusedColumn = "onOverflow";
+        resizeStepPercent = 10;
         singleWindowFit = "container_primary_span";
         defaultContainerPrimarySpan = 1.0;
         containerPrimarySpanPresets = [
@@ -160,15 +154,14 @@
         color = color theme.accentColor;
       };
       overview.backdrop = color theme.colors.base;
-      # The menu bar item names the current workspace. The full bar stays hidden
-      # and overlays window tops only while Option is held, so
-      # windows keep the full height.
-      statusBar.showWorkspaceName = true;
+      statusBar.showWorkspaceName = false;
       workspaceBar = {
-        deduplicateAppIcons = true;
+        deduplicateAppIcons = false;
         hideEmptyWorkspaces = true;
-        position = "belowMenuBar";
-        revealModifier = "option";
+        position = "overlappingMenuBar";
+        fullWidth = true;
+        height = 28;
+        reserveLayoutSpace = true;
         showFloatingWindows = true;
         accentColor = color theme.accentColor;
         textColor = color theme.colors.text;
@@ -177,25 +170,47 @@
         workspaceSwipeEnabled = true;
         overviewGestureEnabled = true;
         overviewGestureFingerCount = 4;
-        # Mouse modifiers cannot be side-specific, and Control+click is right-click.
-        mouseMoveModifierKey = "optionCommand";
-        mouseResizeModifierKey = "optionCommand";
       };
-      # Existing Ghostty, Raycast, and Thaw retain their roles.
       quakeTerminal.enabled = false;
-      hiddenBar.enabled = false;
-      hotkeys = map (entry: {
-        inherit (entry) id;
-        binding = bindings.${entry.id} or "Unassigned";
-      }) defaults.hotkeys;
-      workspaces = map (
-        workspace:
-        workspace
-        // {
-          displayName = if workspace.name == "1" then "Work" else workspace.name;
-          monitorAssignment.type = "main";
-          layoutType = "niri";
-        }
-      ) defaults.workspaces;
+      hiddenBar = {
+        enabled = true;
+        hiddenBundleIDs = [
+          "com.google.drivefs"
+          "ch.protonmail.drive"
+          "io.filen.desktop"
+          "io.tailscale.ipn.macsys"
+        ];
+      };
+      hotkeys = lib.mapAttrsToList (id: binding: { inherit id binding; }) bindings;
+      workspaces =
+        lib.imap1
+          (index: id: {
+            inherit id;
+            name = toString index;
+            displayName =
+              if index == 1 then
+                "Work"
+              else if index == 6 then
+                "❤️"
+              else if index == 7 then
+                "🚀"
+              else
+                toString index;
+            monitorAssignment = {
+              type = "main";
+            };
+            layoutType = "niri";
+          })
+          [
+            "AD36F001-C57E-41A5-AC1D-DF5249D007F0"
+            "454CECD4-5E9D-4ED1-95D7-979D48817F5F"
+            "BEB842B5-E894-4791-9FD1-397C3CDD3538"
+            "248AA883-2261-4D45-943C-79C0E46A232B"
+            "8B8C45D6-CE9E-41D9-BD50-BE4989D5E3DE"
+            "5953F2BF-A378-4266-91B2-287174C4FA4D"
+            "A7D5E104-6985-4516-8ED5-07F144F2A33D"
+            "0E18F6B0-345A-4078-8B21-33641F07A861"
+            "8D4D711C-2B2F-4FEC-86BF-FA952037738A"
+          ];
     };
 }

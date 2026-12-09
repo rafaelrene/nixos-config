@@ -15,6 +15,7 @@ PANES = {
     "ScreenCapture": "Privacy_ScreenCapture",
     "Microphone": "Privacy_Microphone",
     "SystemPolicyAppBundles": "Privacy_AppBundles",
+    "SystemPolicyAllFiles": "Privacy_AllFiles",
     "SystemPolicyNetworkVolumes": "Privacy_FilesAndFolders",
     "AppleEvents": "Privacy_Automation",
 }

@@ -63,6 +63,7 @@ in
             }
             (permission "Accessibility" "OmniWM" "com.barut.OmniWM")
             (permission "ScreenCapture" "OmniWM" "com.barut.OmniWM")
+            (permission "SystemPolicyAllFiles" "OmniWM" "com.barut.OmniWM")
             (permission "Accessibility" "Raycast" "com.raycast.macos")
             (permission "Accessibility" "Thaw" "com.stonerl.Thaw")
             (permission "Accessibility" "TypeWhisper" "com.typewhisper.mac")
