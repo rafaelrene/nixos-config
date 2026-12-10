@@ -1,4 +1,9 @@
-{ config, withSystem, ... }:
+{
+  config,
+  inputs,
+  withSystem,
+  ...
+}:
 let
   inherit (config) features;
 in
@@ -12,20 +17,78 @@ in
     }:
     let
       unstable = withSystem pkgs.stdenv.hostPlatform.system ({ unstable, ... }: unstable);
-      package = unstable.omniwm;
+      release = lib.findFirst (cask: cask.token == "omniwm@canary") (throw "OmniWM canary is missing") (
+        builtins.fromJSON (builtins.readFile (inputs.current-casks + "/cask.json"))
+      );
+      package = unstable.omniwm.overrideAttrs {
+        version = "canary-${release.version}";
+        src = pkgs.fetchurl {
+          inherit (release) url sha256;
+        };
+      };
       home = config.users.users.${config.system.primaryUser}.home;
       settings = features.omniwm.settings { inherit lib pkgs; };
-      settingsFile = (pkgs.formats.toml { }).generate "omniwm-settings.toml" settings;
+      settingsFile = (pkgs.formats.lua { }).generate "omniwm-settings.luau" settings;
+      shellFile = (pkgs.formats.lua { }).generate "omniwm-shell.luau" {
+        profiles.default = {
+          leading = [
+            "apple-menu"
+            "app-menu"
+            "omniwm"
+            "workspaces"
+          ];
+          center = [ ];
+          trailing = [
+            "media"
+            "notifications"
+            "volume"
+            "wifi"
+            "battery-details"
+            "control-center"
+            "clock"
+          ];
+          workspaceBar = {
+            position = "overlappingMenuBar";
+            fullWidth = true;
+            height = 28;
+            reserveLayoutSpace = true;
+            systemStatsButton = false;
+          };
+        };
+      };
+      workspacesWidget = pkgs.runCommand "omniwm-workspaces-widget" { } ''
+        source=${package}/Applications/OmniWM.app/Contents/Resources/OmniWM_OmniWM.bundle/Contents/Resources/ShellDefault/widgets/workspaces
+        mkdir -p "$out"
+        cp "$source/"{init,settings}.luau "$out/"
+        substituteInPlace "$out/init.luau" \
+          --replace-fail 'if not m.compact then' 'if not m.compact and workspace.focused then'
+      '';
+      notificationsWidget = pkgs.runCommand "omniwm-notifications-widget" { } ''
+        source=${package}/Applications/OmniWM.app/Contents/Resources/OmniWM_OmniWM.bundle/Contents/Resources/ShellDefault/widgets/notifications
+        mkdir -p "$out"
+        cat "$source/init.luau" ${./notifications-refresh.lua} > "$out/init.luau"
+        cp "$source/settings.luau" "$out/settings.luau"
+      '';
       installSettings = features.shell.darwinApplication {
         inherit pkgs;
         name = "install-omniwm-settings";
         text = ''
           directory=$1
-          ${pkgs.coreutils}/bin/mkdir -p "$directory"
-          temporary=$(${pkgs.coreutils}/bin/mktemp "$directory/settings.toml.XXXXXX")
-          trap '${pkgs.coreutils}/bin/rm -f "$temporary"' EXIT
-          ${pkgs.coreutils}/bin/install -m 600 ${settingsFile} "$temporary"
-          ${pkgs.coreutils}/bin/mv -fT "$temporary" "$directory/settings.toml"
+          ${pkgs.coreutils}/bin/mkdir -p "$directory/shell/widgets/workspaces"
+          ${pkgs.coreutils}/bin/mkdir -p "$directory/shell/widgets/notifications"
+          install_file() {
+            source=$1
+            destination=$2
+            temporary=$(${pkgs.coreutils}/bin/mktemp "$destination.XXXXXX")
+            ${pkgs.coreutils}/bin/install -m 600 "$source" "$temporary"
+            ${pkgs.coreutils}/bin/mv -fT "$temporary" "$destination"
+          }
+          install_file ${settingsFile} "$directory/settings.luau"
+          install_file ${shellFile} "$directory/shell/shell.luau"
+          install_file ${workspacesWidget}/init.luau "$directory/shell/widgets/workspaces/init.luau"
+          install_file ${workspacesWidget}/settings.luau "$directory/shell/widgets/workspaces/settings.luau"
+          install_file ${notificationsWidget}/init.luau "$directory/shell/widgets/notifications/init.luau"
+          install_file ${notificationsWidget}/settings.luau "$directory/shell/widgets/notifications/settings.luau"
         '';
       };
       # IDs in com.apple.symbolichotkeys.
@@ -57,6 +120,9 @@ in
         EnvironmentVariables = {
           OMNIWM_PACKAGE = toString package;
           OMNIWM_SETTINGS = toString settingsFile;
+          OMNIWM_SHELL = toString shellFile;
+          OMNIWM_WORKSPACES_WIDGET = toString workspacesWidget;
+          OMNIWM_NOTIFICATIONS_WIDGET = toString notificationsWidget;
         };
         RunAtLoad = true;
         KeepAlive.Crashed = true;
@@ -68,8 +134,7 @@ in
       };
 
       system = {
-        # OmniWM rewrites settings during schema migrations and GUI edits. Reapply
-        # Nix settings as a writable copy after user-files removes the old symlink.
+        # Keep settings writable for OmniWM's editor; Nix reapplies declared values.
         activationScripts.extraActivation.text = lib.mkAfter ''
           ${lib.escapeShellArgs [
             "/usr/bin/sudo"

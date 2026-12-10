@@ -59,6 +59,10 @@ deadnix --fail --exclude .devenv
 Use temporary tests to verify behavior when useful. Remove them and their artifacts
 before finishing the task
 
+Keep binary caches enabled for validation. Run Linux builds on Othinus
+(`x86_64-linux`) and Darwin builds on a Mac (`aarch64-darwin`). Use a temporary
+checkout of the exact commit when validating on another machine.
+
 For configuration changes, run formatting, lint, and relevant checks, including:
 
 ```sh

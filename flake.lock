@@ -105,6 +105,22 @@
         "type": "github"
       }
     },
+    "current-casks": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1796854101,
+        "narHash": "sha256-76vaO/p1rpV4mKIQAB3cM7ef9mcVAc50kRhXsuZQc2E=",
+        "owner": "BatteredBunny",
+        "repo": "brew-api",
+        "rev": "94e5d3bdb777b8a1d0e1d742c50ab6cb6ebe861e",
+        "type": "github"
+      },
+      "original": {
+        "owner": "BatteredBunny",
+        "repo": "brew-api",
+        "type": "github"
+      }
+    },
     "devenv": {
       "inputs": {
         "crate2nix": "crate2nix",
@@ -563,6 +579,7 @@
         "anthropic-skills": "anthropic-skills",
         "brew-api": "brew-api",
         "brew-nix": "brew-nix",
+        "current-casks": "current-casks",
         "devenv": "devenv",
         "flake-parts": "flake-parts_2",
         "google-drive-download": "google-drive-download",

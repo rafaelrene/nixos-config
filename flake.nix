@@ -19,6 +19,10 @@
       url = "path:./modules/applications/t3code/release";
       flake = false;
     };
+    current-casks = {
+      url = "github:BatteredBunny/brew-api";
+      flake = false;
+    };
     # These upstream URLs are overwritten. Archive locked inputs with
     # `nix flake archive` to reproduce superseded downloads on another machine.
     google-drive-download = {
