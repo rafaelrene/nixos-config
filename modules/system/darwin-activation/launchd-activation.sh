@@ -16,17 +16,27 @@ if [[ "${1-}" = --run ]]; then
 	exit "$activation_result"
 fi
 
+activation_uid=$(/usr/bin/id -u "$1")
+shift
 umask 077
 activation_state=$(/usr/bin/mktemp -d /private/var/tmp/nix-darwin-activation.XXXXXX)
 activation_label="org.nixos.switch-system.${activation_state##*.}"
 /usr/bin/touch "$activation_state/output"
 exec 3<"$activation_state/output"
 
-/usr/bin/python3 -c 'import plistlib, sys; plistlib.dump({"Label": sys.argv[2], "ProgramArguments": sys.argv[4:], "RunAtLoad": True, "StandardOutPath": sys.argv[3], "StandardErrorPath": sys.argv[3]}, open(sys.argv[1], "wb"))' \
-	"$activation_state/job.plist" "$activation_label" "$activation_state/output" \
-	"$BASH" "$0" --run "$activation_state" "$activation_label" "$@"
+activation_plist="$activation_state/job.plist"
+/usr/bin/plutil -create xml1 "$activation_plist"
+/usr/bin/plutil -insert Label -string "$activation_label" "$activation_plist"
+/usr/bin/plutil -insert RunAtLoad -bool true "$activation_plist"
+/usr/bin/plutil -insert StandardOutPath -string "$activation_state/output" "$activation_plist"
+/usr/bin/plutil -insert StandardErrorPath -string "$activation_state/output" "$activation_plist"
+/usr/bin/plutil -insert ProgramArguments -xml '<array/>' "$activation_plist"
+activation_arguments=("$BASH" "$0" --run "$activation_state" "$activation_label" /bin/launchctl asuser "$activation_uid" "$@")
+for index in "${!activation_arguments[@]}"; do
+	/usr/bin/plutil -insert "ProgramArguments.$index" -string "${activation_arguments[$index]}" "$activation_plist"
+done
 
-if ! /bin/launchctl bootstrap system "$activation_state/job.plist"; then
+if ! /bin/launchctl bootstrap system "$activation_plist"; then
 	/bin/rm -rf "$activation_state"
 	exit 1
 fi
@@ -37,7 +47,7 @@ while [[ ! -f "$activation_state/result" ]]; do
 	if ! activation_job=$(/bin/launchctl print "system/$activation_label" 2>/dev/null); then
 		break
 	fi
-	if [[ $activation_job =~ last\ exit\ code\ =\ [1-9] || $activation_job == *'last terminating signal ='* ]]; then
+	if [[ "$activation_job" != *$'\n\tpid = '* && "$activation_job" == *$'\n\tlast exit code = '[0-9]* ]]; then
 		break
 	fi
 	/bin/sleep 1
