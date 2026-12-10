@@ -110,6 +110,22 @@
         "type": "github"
       }
     },
+    "current-casks": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1796854101,
+        "narHash": "sha256-76vaO/p1rpV4mKIQAB3cM7ef9mcVAc50kRhXsuZQc2E=",
+        "owner": "BatteredBunny",
+        "repo": "brew-api",
+        "rev": "94e5d3bdb777b8a1d0e1d742c50ab6cb6ebe861e",
+        "type": "github"
+      },
+      "original": {
+        "owner": "BatteredBunny",
+        "repo": "brew-api",
+        "type": "github"
+      }
+    },
     "devenv": {
       "inputs": {
         "crate2nix": "crate2nix",
@@ -535,18 +551,6 @@
         "type": "github"
       }
     },
-    "omniwm-canary": {
-      "flake": false,
-      "locked": {
-        "narHash": "sha256-XPK4BzoUQnBaDEz9WVhcZNf3K8bb/UKCIJvmeh/l9MQ=",
-        "type": "file",
-        "url": "https://formulae.brew.sh/api/cask/omniwm@canary.json"
-      },
-      "original": {
-        "type": "file",
-        "url": "https://formulae.brew.sh/api/cask/omniwm@canary.json"
-      }
-    },
     "rex-download": {
       "flake": false,
       "locked": {
@@ -581,6 +585,7 @@
         "anthropic-skills": "anthropic-skills",
         "brew-api": "brew-api",
         "brew-nix": "brew-nix",
+        "current-casks": "current-casks",
         "devenv": "devenv",
         "flake-parts": "flake-parts_2",
         "google-drive-download": "google-drive-download",
@@ -591,12 +596,10 @@
         "nixpkgs": "nixpkgs_3",
         "nixpkgs-darwin": "nixpkgs-darwin",
         "nixpkgs-unstable": "nixpkgs-unstable",
-        "omniwm-canary": "omniwm-canary",
         "rex-download": "rex-download",
         "rex-linux": "rex-linux",
         "rust-overlay": "rust-overlay_2",
         "t3-release": "t3-release",
-        "telegram-release": "telegram-release",
         "viber-download": "viber-download",
         "zen-browser": "zen-browser"
       }
@@ -683,18 +686,6 @@
         "type": "path"
       },
       "parent": []
-    },
-    "telegram-release": {
-      "flake": false,
-      "locked": {
-        "narHash": "sha256-54Ik9NpDBPZvwllU3KKvDUGfNehq46U1QhdnaLn/t4c=",
-        "type": "file",
-        "url": "https://formulae.brew.sh/api/cask/telegram.json"
-      },
-      "original": {
-        "type": "file",
-        "url": "https://formulae.brew.sh/api/cask/telegram.json"
-      }
     },
     "treefmt-nix": {
       "inputs": {

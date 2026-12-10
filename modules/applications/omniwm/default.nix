@@ -17,7 +17,9 @@ in
     }:
     let
       unstable = withSystem pkgs.stdenv.hostPlatform.system ({ unstable, ... }: unstable);
-      release = builtins.fromJSON (builtins.readFile inputs.omniwm-canary);
+      release = lib.findFirst (cask: cask.token == "omniwm@canary") (throw "OmniWM canary is missing") (
+        builtins.fromJSON (builtins.readFile (inputs.current-casks + "/cask.json"))
+      );
       package = unstable.omniwm.overrideAttrs {
         version = "canary-${release.version}";
         src = pkgs.fetchurl {

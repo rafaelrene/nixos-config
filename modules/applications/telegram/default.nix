@@ -1,6 +1,8 @@
-{ inputs, ... }:
+{ inputs, lib, ... }:
 let
-  release = builtins.fromJSON (builtins.readFile inputs.telegram-release);
+  release = lib.findFirst (cask: cask.token == "telegram") (throw "Telegram is missing") (
+    builtins.fromJSON (builtins.readFile (inputs.current-casks + "/cask.json"))
+  );
 in
 {
   # Native updater disablement has not been verified for this application.

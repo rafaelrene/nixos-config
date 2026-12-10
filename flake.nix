@@ -19,12 +19,8 @@
       url = "path:./modules/applications/t3code/release";
       flake = false;
     };
-    omniwm-canary = {
-      url = "file+https://formulae.brew.sh/api/cask/omniwm@canary.json";
-      flake = false;
-    };
-    telegram-release = {
-      url = "file+https://formulae.brew.sh/api/cask/telegram.json";
+    current-casks = {
+      url = "github:BatteredBunny/brew-api";
       flake = false;
     };
     # These upstream URLs are overwritten. Archive locked inputs with
