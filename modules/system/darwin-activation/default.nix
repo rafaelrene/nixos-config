@@ -29,13 +29,25 @@ in
       });
       activation =
         let
+          userLaunchctl = "sudo --user=${lib.escapeShellArg config.system.primaryUser} -- launchctl";
+          scopeUserLaunchctl =
+            line:
+            let
+              command = builtins.match "([[:space:]]*)(${lib.escapeRegex userLaunchctl}.*)" line;
+            in
+            if command == null then
+              line
+            else
+              "${builtins.elemAt command 0}launchctl asuser \"$(id -u -- ${lib.escapeShellArg config.system.primaryUser})\" ${builtins.elemAt command 1}";
           # Permission failures must preserve existing macOS privacy approvals.
           script = lib.concatStringsSep "\n" (
-            lib.filter (
-              line:
-              builtins.match "[[:space:]]*(/usr/bin/)?tccutil reset .*" line == null
-              && !(lib.hasInfix "# and we can reset it to ensure the user gets another prompt" line)
-            ) (lib.splitString "\n" config.system.activationScripts.script.text)
+            map scopeUserLaunchctl (
+              lib.filter (
+                line:
+                builtins.match "[[:space:]]*(/usr/bin/)?tccutil reset .*" line == null
+                && !(lib.hasInfix "# and we can reset it to ensure the user gets another prompt" line)
+              ) (lib.splitString "\n" config.system.activationScripts.script.text)
+            )
           );
         in
         assert lib.assertMsg (
