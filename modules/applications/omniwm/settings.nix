@@ -194,15 +194,7 @@
           (index: id: {
             inherit id;
             name = toString index;
-            displayName =
-              if index == 1 then
-                "Work"
-              else if index == 6 then
-                "❤️"
-              else if index == 7 then
-                "🚀"
-              else
-                toString index;
+            displayName = if index == 1 then "Work" else toString index;
             monitorAssignment = {
               type = "main";
             };
