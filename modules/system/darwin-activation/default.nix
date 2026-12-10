@@ -68,7 +68,7 @@ in
               shift
             elif [ "''${checkActivation:-0}" != 1 ]; then
               exec ${runtimes.bash} ${./launchd-activation.sh} \
-                ${runtimes.bash} "$0" --launchd-activation "$@"
+                ${lib.escapeShellArg config.workstation.user} ${runtimes.bash} "$0" --launchd-activation "$@"
             fi
           ''
           + lib.removePrefix activationShebang activation;
