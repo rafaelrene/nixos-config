@@ -1,15 +1,15 @@
 {
-  "version": "0.1.11-nightly.20261117.4825",
+  "version": "0.1.16-nightly.20261210.6004",
   "platforms": {
     "aarch64-darwin": {
-      "serverHash": "sha256-zyusffIQEH0m8sLNTzhVyRrE7Z/dWJRStGCgnoMFwPg=",
-      "desktopHash": "sha256-Si7IHpp5avDz6eECmWzh1XY8g2sfcKrfwMfa0+lnXms=",
-      "desktopUrl": "https://github.com/pingdotgg/t3code/releases/download/v0.1.11-nightly.20261117.4825/T3-Code-0.1.11-nightly.20261117.4825-arm64.zip"
+      "serverHash": "sha256-tdz9roLgRWkZzmUTtqZTS9ZLdGv3upTWB/aF8PPKe5c=",
+      "desktopHash": "sha256-rbeAkLExxvLIkBi1+ToPQ69huyjzMOmCdaL6dI3jBPM=",
+      "desktopUrl": "https://github.com/pingdotgg/t3code/releases/download/v0.1.16-nightly.20261210.6004/T3-Code-0.1.16-nightly.20261210.6004-arm64.zip"
     },
     "x86_64-linux": {
-      "serverHash": "sha256-XX9OzPONN4bo/qz752O6HvQHxHAVcwbtexrv9ZyFSlU=",
-      "desktopHash": "sha256-CPZbeM6rv0lqg8GugkuEH3iH9TVVrdW/2XWJwO/qcjQ=",
-      "desktopUrl": "https://github.com/pingdotgg/t3code/releases/download/v0.1.11-nightly.20261117.4825/T3-Code-Nightly-x86_64.AppImage"
+      "serverHash": "sha256-AW5/3WUZXZtVt/3pXpYg34ZeuFFuv1kKCO0rzSdUh+g=",
+      "desktopHash": "sha256-eRhEQ8mIPDEndCMOBaxN6/Ez8GlIKfR8tOIofQUbDzM=",
+      "desktopUrl": "https://github.com/pingdotgg/t3code/releases/download/v0.1.16-nightly.20261210.6004/T3-Code-Nightly-x86_64.AppImage"
     }
   }
 }
