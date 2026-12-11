@@ -17,6 +17,7 @@ development tools, and coding agents across three machines:
   and idle sleep prevention on AC and battery power.
 - SSH key provisioning, trusted home Wi-Fi and Tailnet access, and default-deny
   inbound firewall rules on other networks; filesystem snapshots on Othinus.
+- Persistent personal Rex servers connected through Rex's built-in Tailscale.
 
 ## Architecture
 
