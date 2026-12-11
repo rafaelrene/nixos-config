@@ -1,6 +1,18 @@
-{ config, inputs, ... }:
+{
+  config,
+  inputs,
+  lib,
+  ...
+}:
 let
   inherit (config) features;
+  hostIds = {
+    othinus = "b20ed557-ed19-5d12-ac0d-4f6f55131162";
+    proserpina = "8069c177-7314-5890-b41a-15adc6c1442f";
+    nephtys = "631721d6-8442-5e9e-a559-1312ea7b433c";
+  };
+  peersFor = hostname: lib.remove (lib.toLower hostname) (builtins.attrNames hostIds);
+  endpointFor = host: "https://rex-${host}.ocelot-edmontosaurus.ts.net";
   server =
     { pkgs, hostname }:
     pkgs.writeShellApplication {
@@ -16,21 +28,13 @@ in
     generic.rex =
       { config, lib, ... }:
       {
-        environment.etc."rex/init.lua".text =
-          lib.concatMapStrings
-            (host: ''
-              rex.host {
-                label = "${host}",
-                endpoint = "https://rex-${host}.ocelot-edmontosaurus.ts.net",
-              }
-            '')
-            (
-              lib.remove (lib.toLower config.networking.hostName) [
-                "othinus"
-                "proserpina"
-                "nephtys"
-              ]
-            );
+        environment.etc."rex/init.lua".text = lib.concatMapStrings (host: ''
+          rex.host {
+            id = "host:${hostIds.${host}}",
+            label = "${host}",
+            endpoint = "${endpointFor host}",
+          }
+        '') (peersFor config.networking.hostName);
       };
     nixos.rex =
       {
@@ -84,6 +88,25 @@ in
           inherit pkgs;
           hostname = config.networking.hostName;
         };
+        guiHosts = pkgs.writeText "rex-gui-hosts.json" (
+          builtins.toJSON {
+            formatVersion = 1;
+            records = map (host: {
+              id = lib.toUpper hostIds.${host};
+              name = host;
+              icon = "server";
+              preferredURL = endpointFor host;
+              locators = [ (endpointFor host) ];
+              acceptsAnonymousClients = false;
+            }) (peersFor config.networking.hostName);
+          }
+        );
+        configureGuiHosts = pkgs.writeShellApplication {
+          name = "configure-rex-gui-hosts";
+          text = ''
+            exec /usr/bin/python3 ${./gui-hosts.py} ${guiHosts} ${lib.getExe package}
+          '';
+        };
         terminal = features.shell.darwinApplication {
           inherit pkgs;
           name = "rex-terminal";
@@ -107,13 +130,20 @@ in
           environment.variables.TERMINAL = lib.mkIf config.workstation.rex.defaultTerminal (
             lib.getExe terminal
           );
-          # Rex forces update checks; updates require an explicit install choice.
-          system.defaults.CustomUserPreferences."com.superlogical.rex" = {
-            SUAutomaticallyUpdate = false;
-            "rex.server.tailnet-enabled" = true;
-            "rex.server.tailnet-outbound" = true;
-            "rex.server.tailnet-allow-tailnet-members" = false;
-            "rex.server.tailnet-hostname" = "rex-${lib.toLower config.networking.hostName}";
+          system = {
+            # Rex forces update checks; updates require an explicit install choice.
+            defaults.CustomUserPreferences."com.superlogical.rex" = {
+              SUAutomaticallyUpdate = false;
+              "rex.server.tailnet-enabled" = true;
+              "rex.server.tailnet-outbound" = true;
+              "rex.server.tailnet-allow-tailnet-members" = false;
+              "rex.server.tailnet-hostname" = "rex-${lib.toLower config.networking.hostName}";
+            };
+            build.rexGuiHosts = configureGuiHosts;
+            activationScripts.postActivation.text = lib.mkAfter ''
+              /bin/launchctl asuser "$(/usr/bin/id -u ${lib.escapeShellArg user})" \
+                /usr/bin/sudo -H -u ${lib.escapeShellArg user} -- ${lib.getExe configureGuiHosts}
+            '';
           };
           launchd.daemons.rex = {
             command = lib.getExe run;
