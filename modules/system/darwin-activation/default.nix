@@ -30,13 +30,26 @@ in
       activation =
         let
           # Permission failures must preserve existing macOS privacy approvals.
-          script = lib.concatStringsSep "\n" (
+          filtered = lib.concatStringsSep "\n" (
             lib.filter (
               line:
               builtins.match "[[:space:]]*(/usr/bin/)?tccutil reset .*" line == null
               && !(lib.hasInfix "# and we can reset it to ensure the user gets another prompt" line)
             ) (lib.splitString "\n" config.system.activationScripts.script.text)
           );
+          script =
+            lib.replaceStrings
+              [
+                "launchctl unload '/Library/LaunchDaemons/"
+                "launchctl load -w '/Library/LaunchDaemons/"
+                ''launchctl unload "/Library/LaunchDaemons/''
+              ]
+              [
+                "system_launchctl unload '/Library/LaunchDaemons/"
+                "system_launchctl load -w '/Library/LaunchDaemons/"
+                ''system_launchctl unload "/Library/LaunchDaemons/''
+              ]
+              filtered;
         in
         assert lib.assertMsg (
           !lib.hasInfix "tccutil reset " script
@@ -71,6 +84,7 @@ in
                 ${lib.escapeShellArg config.workstation.user} ${runtimes.bash} "$0" --launchd-activation "$@"
             fi
           ''
+          + builtins.readFile ./launchd-commands.sh
           + lib.removePrefix activationShebang activation;
         systemBuilderCommands = ''
           ${pkgs.bash}/bin/bash -n "$out/activate"
