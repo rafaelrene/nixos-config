@@ -14,6 +14,33 @@ in
     let
       user = config.workstation.user;
       displayResolution = config.workstation.niri.displayResolution;
+      wakeDisplay = pkgs.writeShellApplication {
+        name = "wake-display";
+        runtimeInputs = [
+          config.programs.niri.package
+          pkgs.brightnessctl
+          pkgs.coreutils
+          pkgs.systemd
+        ];
+        text = ''
+          for _attempt in {1..3}; do
+            niri msg action power-on-monitors
+            for _poll in {1..20}; do
+              for dpms in /sys/class/drm/card*-eDP-1/dpms; do
+                if [[ -r "$dpms" && "$(< "$dpms")" == On ]]; then
+                  systemctl --user stop display-dimming.service
+                  brightnessctl --class=backlight set 100%
+                  exit 0
+                fi
+              done
+              sleep 0.1
+            done
+            niri msg action power-off-monitors
+          done
+          echo "Internal display did not power on" >&2
+          exit 1
+        '';
+      };
       batteryRefreshRate = pkgs.writeShellApplication {
         name = "niri-battery-refresh-rate";
         runtimeInputs = [
@@ -44,7 +71,7 @@ in
           }
         '';
         extraBinds = ''
-          XF86MonBrightnessUp allow-when-locked=true repeat=false { spawn-sh "systemctl --user stop display-dimming.service && brightnessctl --class=backlight set 100% && niri msg action power-on-monitors"; }
+          XF86MonBrightnessUp allow-when-locked=true repeat=false { spawn "${lib.getExe wakeDisplay}"; }
           XF86MonBrightnessDown allow-when-locked=true repeat=false { spawn-sh "systemctl --user start display-dimming.service && niri msg action power-off-monitors"; }
         '';
       };
@@ -85,6 +112,8 @@ in
               unitConfig.ConditionUser = user;
               serviceConfig = {
                 Type = "oneshot";
+                Restart = "on-failure";
+                RestartSec = 5;
                 # The timer runs before login too; display commands need a session.
                 ExecCondition = "${pkgs.systemd}/bin/systemctl --user is-active --quiet graphical-session.target";
               };
@@ -96,9 +125,7 @@ in
                     ${lib.getExe config.programs.niri.package} msg action power-off-monitors
                     ;;
                   *)
-                    ${pkgs.systemd}/bin/systemctl --user stop display-dimming.service
-                    ${pkgs.brightnessctl}/bin/brightnessctl --class=backlight set 100%
-                    ${lib.getExe config.programs.niri.package} msg action power-on-monitors
+                    ${lib.getExe wakeDisplay}
                     ;;
                 esac
               '';
