@@ -16,3 +16,4 @@ __pycache__/
 /devenv.local.nix
 /devenv.local.yaml
 .ruff_cache/
+.DS_Store
