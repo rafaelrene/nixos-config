@@ -69,6 +69,13 @@ in
         cat "$source/init.luau" ${./notifications-refresh.lua} > "$out/init.luau"
         cp "$source/settings.luau" "$out/settings.luau"
       '';
+      mediaWidget = pkgs.runCommand "omniwm-media-widget" { } ''
+        source=${package}/Applications/OmniWM.app/Contents/Resources/OmniWM_OmniWM.bundle/Contents/Resources/ShellDefault/widgets/media
+        mkdir -p "$out"
+        cp "$source/init.luau" "$out/"
+        substituteInPlace "$out/init.luau" \
+          --replace-fail $'        if not ctx.data.bar.style.vertical then\n            props[2] = look.text{ text = m.title, size = 13 * scale, maxWidth = 160 * scale }\n        end\n' ""
+      '';
       installSettings = features.shell.darwinApplication {
         inherit pkgs;
         name = "install-omniwm-settings";
@@ -76,6 +83,7 @@ in
           directory=$1
           ${pkgs.coreutils}/bin/mkdir -p "$directory/shell/widgets/workspaces"
           ${pkgs.coreutils}/bin/mkdir -p "$directory/shell/widgets/notifications"
+          ${pkgs.coreutils}/bin/mkdir -p "$directory/shell/widgets/media"
           install_file() {
             source=$1
             destination=$2
@@ -89,6 +97,7 @@ in
           install_file ${workspacesWidget}/settings.luau "$directory/shell/widgets/workspaces/settings.luau"
           install_file ${notificationsWidget}/init.luau "$directory/shell/widgets/notifications/init.luau"
           install_file ${notificationsWidget}/settings.luau "$directory/shell/widgets/notifications/settings.luau"
+          install_file ${mediaWidget}/init.luau "$directory/shell/widgets/media/init.luau"
         '';
       };
       # IDs in com.apple.symbolichotkeys.
@@ -123,6 +132,7 @@ in
           OMNIWM_SHELL = toString shellFile;
           OMNIWM_WORKSPACES_WIDGET = toString workspacesWidget;
           OMNIWM_NOTIFICATIONS_WIDGET = toString notificationsWidget;
+          OMNIWM_MEDIA_WIDGET = toString mediaWidget;
         };
         RunAtLoad = true;
         KeepAlive.Crashed = true;
