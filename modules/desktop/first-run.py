@@ -47,10 +47,52 @@ def approvals(home):
     return values, readable
 
 
+def safari_checks(home):
+    result = []
+    for path, key, name, instruction in [
+        (
+            home
+            / "Library/Containers/com.apple.Safari/Data/Library/Preferences/com.apple.Safari.plist",
+            "IncludeDevelopMenu",
+            "Safari developer features",
+            "enable Show features for web developers in Safari > Settings > Advanced",
+        ),
+        (
+            home / "Library/WebDriver/com.apple.Safari.plist",
+            "AllowRemoteAutomation",
+            "Safari remote automation",
+            "enable Allow remote automation and external agents in Safari > Settings > Developer",
+        ),
+    ]:
+        try:
+            preferences = plistlib.loads(path.read_bytes())
+            value = preferences.get(key, False)
+            ready = value if isinstance(value, bool) else None
+        except FileNotFoundError:
+            ready = False
+        except (OSError, ValueError, AttributeError):
+            ready = None
+        result.append(
+            {
+                "name": name,
+                "ready": ready,
+                "detail": "enabled"
+                if ready
+                else instruction
+                if ready is False
+                else "cannot read this Safari preference from this process",
+                "open": "/Applications/Safari.app",
+            }
+        )
+    return result
+
+
 def checks(settings):
     home = Path(settings["home"])
     grants, _ = approvals(home)
     result = []
+    if settings.get("safari"):
+        result.extend(safari_checks(home))
     if settings.get("remoteDesktop"):
         ready = None
         try:
