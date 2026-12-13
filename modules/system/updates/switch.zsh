@@ -30,7 +30,7 @@ checkout=${checkout:A}
 
 export NIX_UPDATE_NOTIFY=false
 export NS_FAILURE_FILE="$update_report/failures"
-progress plan "$host" "$upgrade" "$has_xcode"
+progress plan "$host" "$upgrade" "$has_xcode" "$has_unreal"
 progress phase checkout 'Checking upstream'
 update_phase='checking the checkout upstream'
 head_ref=$(git -C "$checkout" rev-parse --symbolic-full-name HEAD) || exit $?
@@ -77,7 +77,7 @@ if [[ -n "$post_switch" ]]; then
 else
   activation=("$fallback_post_switch" "$targets_file")
 fi
-if ! update_step 'running post-switch commands' "${activation[@]}"; then
+if ! NS_UPGRADE=$upgrade update_step 'running post-switch commands' "${activation[@]}"; then
   collect_failure "$update_phase"
 else
   progress done

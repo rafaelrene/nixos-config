@@ -14,15 +14,20 @@ if [[ -n "$t3_activator" ]]; then
   start_update 'activating T3 Code' "$t3_activator"
 fi
 wait_updates
-xcode_setup=$(jq -r '.xcode // empty' <<<"$targets")
-if [[ -n "$xcode_setup" ]]; then
-  progress phase xcode 'Checking Xcode'
-  if update_step 'configuring Xcode' "$xcode_setup"; then
-    progress done 'Metal verified'
+setup_application() {
+  local key=$1 name=$2 result=$3 command
+  command=$(jq -r --arg key "$key" '.[$key] // empty' <<<"$targets")
+  [[ -n "$command" ]] || return 0
+  progress phase "$key" "Checking $name"
+  if update_step "configuring $name" "$command"; then
+    progress done "$result"
   else
-    collect_failure 'configuring Xcode'
+    progress failed
+    collect_failure "configuring $name"
   fi
-fi
+}
+setup_application xcode Xcode 'Metal verified'
+setup_application unreal 'Unreal Engine' 'Editor verified'
 if (( ${#failures} )); then
   report_failures
   print -u2 -- "Failed activations: ${(j:, :)failures}."

@@ -17,11 +17,13 @@ PHASES = {
     "system": "Build and switch",
     "apps": "Activate apps",
     "xcode": "Xcode and Metal",
+    "unreal": "Unreal Engine",
 }
 VERBS = {"inputs": "checked", "stage": "ready", "apps": "active"}
 STORE_ACTION = re.compile(
     rb"(building|copying path) '/nix/store/[0-9a-z]{32}-([\w+.=?-]+)'"
 )
+UNREAL_DOWNLOAD = re.compile(rb"= Progress: ([\d.]+%).*ETA: ([\d:]+)")
 SPINNER = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
 COLORS = {
     "ok": "32",
@@ -67,7 +69,12 @@ class Phase:
     hint: str = ""
 
     def observe(self, output):
-        """Show recognizable Nix activity without using log text to decide status."""
+        """Show recognizable activity without using log text to decide status."""
+        if self.key == "unreal":
+            if matches := UNREAL_DOWNLOAD.findall(output):
+                percent, eta = matches[-1]
+                self.detail = f"Downloading {percent.decode()}  ETA {eta.decode()}"
+            return
         if self.jobs or self.key not in ("system", "stage"):
             return
         for line in reversed(output.splitlines()):
@@ -149,7 +156,7 @@ class Checklist:
     def event(self, line, now):
         action, *args = line.rstrip("\n").split("\t")
         if action == "plan":
-            self.host, upgrade, xcode = args
+            self.host, upgrade, xcode, unreal = args
             self.command = "ns -u" if upgrade == "true" else "ns"
             self.start = now
             self.phases = {key: Phase(key) for key in PHASES}
@@ -157,6 +164,8 @@ class Checklist:
                 del self.phases["inputs"], self.phases["stage"]
             if xcode != "true":
                 del self.phases["xcode"]
+            if unreal != "true":
+                del self.phases["unreal"]
         elif action == "phase":
             if self.current:
                 self.current.finish(now)
@@ -173,8 +182,9 @@ class Checklist:
         elif action == "detail" and self.current:
             self.paused = False
             self.current.detail = args[0]
-        elif action == "done" and self.current:
-            self.current.finish(now, *args)
+        elif action in ("done", "failed") and self.current:
+            self.paused = False
+            self.current.finish(now, *args, failed=action == "failed")
             self.current = None
         elif action == "exit":
             self.paused = False

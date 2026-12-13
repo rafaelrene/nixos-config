@@ -11,7 +11,7 @@ development tools, and coding agents across three machines:
 
 - Shared Catppuccin theme, Ghostty terminal, Zsh shell, and Neovim configuration.
 - Development environments with Devenv, Git tooling, and command-line utilities.
-- Full Xcode and the Metal toolchain on Nephtys.
+- Full Xcode, the Metal toolchain and prebuilt Unreal Engine 5.9 on Nephtys.
 - T3 Code, Codex, Claude Code, and Antigravity with shared agent skills.
 - Native desktop applications, web app launchers, and local dictation on macOS.
 - Managed macOS app associations, login utilities, wallpaper, Finder defaults,
@@ -46,7 +46,9 @@ Both modes accept a checkout path, such as `ns -u /path/to/nixos-config`.
 Without one, it uses the configured main checkout.
 Both first fetch and fast-forward the checkout when it has an upstream.
 On Nephtys, both install and select the Xcode release pinned by Nixpkgs through
-`xcodes`. Apple may prompt for sign-in. `ns -u` refreshes the pin.
+`xcodes` and install Epic’s prebuilt Unreal Engine 5.9 through Legendary.
+Apple and Epic may prompt for sign-in. `ns -u` refreshes the Xcode pin and
+installs Unreal Engine patches within 5.9.
 Local branches without an upstream and detached worktrees build as they are.
 Nix update and rebuild commands reuse the GitHub CLI login when available.
 T3 updates select one official nightly with matching server and desktop artifacts

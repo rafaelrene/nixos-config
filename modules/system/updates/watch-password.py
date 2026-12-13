@@ -22,7 +22,7 @@ def watch(parent, notify):
                         notify,
                         "Nix system update",
                         "attention",
-                        "Enter your password in the terminal running ns.",
+                        "Enter your password or sign-in code in the terminal running ns.",
                     ],
                     stdin=subprocess.DEVNULL,
                     timeout=5,

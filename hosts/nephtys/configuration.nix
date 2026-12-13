@@ -22,6 +22,7 @@ in
       proton-pass
       ungoogled-chromium
       xcode
+      unreal-engine
     ];
 
     nixpkgs.hostPlatform = "aarch64-darwin";
