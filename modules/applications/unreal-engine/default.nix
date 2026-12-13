@@ -4,7 +4,7 @@ let
 in
 {
   flake.modules.darwin.unreal-engine =
-    { pkgs, ... }:
+    { config, pkgs, ... }:
     let
       # Legendary 0.21.1 supports symlinks in Epic's Mac bundles.
       legendary = withSystem pkgs.stdenv.hostPlatform.system ({ unstable, ... }: unstable.legendary-gl);
@@ -16,12 +16,16 @@ in
           legendary
           pkgs.jq
         ];
-        runtimeEnv.UE_ROOT = root;
+        runtimeEnv = {
+          UE_ROOT = root;
+          DESKTOP_SESSION_SERVICE = config.launchd.user.agents.desktop-session.serviceConfig.Label;
+        };
         text = builtins.readFile ./setup.sh;
       };
     in
     {
       imports = [
+        (features.modulesFor "darwin").desktop-session
         (features.updates.darwinAppSettings {
           process = "legendary";
           directory = ".config/legendary";
@@ -37,6 +41,9 @@ in
       ];
       system.build.unrealSetup = setup;
       environment.variables.UE_ROOT = root;
+      workstation.desktop.defaultApplications = ''
+        com.epicgames.UnrealEditor .uproject all ${root}/Engine/Binaries/Mac/UnrealEditor.app
+      '';
       # UE 5.9's file interception loses generated headers and can crash libUbaHost on macOS.
       workstation.links.".unrealrc" = toString (
         pkgs.writeText "unrealrc" ''

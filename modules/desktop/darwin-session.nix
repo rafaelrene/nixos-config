@@ -43,12 +43,24 @@ in
             requests="$HOME/Library/Application Support/nix-desktop/default-app-requests"
             mkdir -p "$(dirname "$requests")"
             touch "$requests"
+            register=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
             for app in '/Applications/Nix Apps/'*.app; do
-              /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$app"
+              "$register" -f "$app"
             done
-            while read -r bundle type role; do
+            current_handler() {
+              if [[ "$1" == .* ]]; then
+                ${runtimes.directory}/duti -x "''${1#.}" | tail -n 1
+              else
+                ${runtimes.directory}/duti -d "$1"
+              fi
+            }
+            while read -r bundle type role application; do
               [[ -n "$bundle" ]] || continue
-              current=$(${runtimes.directory}/duti -d "$type" 2>/dev/null || true)
+              if [[ -n "$application" ]]; then
+                [[ -f "$application/Contents/Info.plist" ]] || continue
+                "$register" "$application" || continue
+              fi
+              current=$(current_handler "$type" 2>/dev/null || true)
               [[ "''${current,,}" != "''${bundle,,}" ]] || continue
               request="$bundle $type $role"
               /usr/bin/grep -Fqx -- "$request" "$requests" && continue
@@ -61,7 +73,7 @@ in
                 ${runtimes.directory}/duti -s "$bundle" "$type"
               fi
               printf '%s\n' "$request" >> "$requests"
-              current=$(${runtimes.directory}/duti -d "$type" 2>/dev/null || true)
+              current=$(current_handler "$type" 2>/dev/null || true)
               if [[ "''${current,,}" != "''${bundle,,}" ]]; then
                 printf >&2 'macOS has not applied %s for %s; confirm any system default-app dialog.\n' "$bundle" "$type"
               fi
@@ -118,7 +130,7 @@ in
         defaultApplications = lib.mkOption {
           type = lib.types.lines;
           default = "";
-          description = "Native duti associations contributed by selected applications.";
+          description = "Native duti associations with an optional trailing app path for applications installed after activation.";
         };
         wallpaper = lib.mkOption {
           type = lib.types.nullOr lib.types.str;

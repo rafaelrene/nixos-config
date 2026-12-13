@@ -94,6 +94,9 @@ if ! ready || [[ ${NS_UPGRADE:-false} == true ]]; then
 		if [[ $installed != "$release" ]] || ! ready; then
 			fail "verifying $app (rerun ns to resume)"
 		fi
+		service="gui/$UID/$DESKTOP_SESSION_SERVICE"
+		if /bin/launchctl print "$service" >/dev/null 2>&1; then
+			/bin/launchctl kickstart "$service"
+		fi
 	fi
 fi
-/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister "$editor"
