@@ -33,11 +33,42 @@ update_modern_web_guidance() {
   return 1
 }
 
+# Let Nix resolve disjoint groups in private lock files. Only Nix writes the checkout, once, for groups that changed.
+refresh_inputs() {
+  local names work width start i
+  local -a inputs pids changed
+  if ! names=$(jq -er '.nodes[.root].inputs | keys[]' "$checkout/flake.lock" 2>/dev/null); then
+    nix flake update --refresh --flake "$checkout"
+    return
+  fi
+  inputs=("${(@f)names}")
+  width=$(( (${#inputs} + 7) / 8 ))
+  work=$(mktemp -d) || return
+  {
+    for ((start = 1; start <= ${#inputs}; start += width)); do
+      nix flake update --refresh --flake "$checkout" --output-lock-file "$work/$start" \
+        -- "${(@)inputs[start,start+width-1]}" &
+      pids+=($!)
+    done
+    for ((i = 1; i <= ${#pids}; i++)); do
+      start=$(( (i - 1) * width + 1 ))
+      if ! wait "${pids[i]}" || ! cmp -s "$work/$start" "$checkout/flake.lock"; then
+        changed+=("${(@)inputs[start,start+width-1]}")
+      fi
+    done
+  } always {
+    rm -rf -- "$work"
+  }
+  if (( ${#changed} )); then
+    nix flake update --refresh --flake "$checkout" -- "${changed[@]}"
+  fi
+}
+
 failures=()
 update_phase='refreshing inputs'
 t3_updater=$(jq -r '.t3.stage // empty' <<<"$targets")
 start_update 'refreshing Node.js checksums' update_nodejs_checksums
-start_update 'refreshing flake inputs' nix flake update --refresh --flake "$checkout"
+start_update 'refreshing flake inputs' refresh_inputs
 guidance_pid=''
 t3_pid=''
 if [[ -f "$checkout/modules/applications/modern-web-guidance/release.json" ]]; then

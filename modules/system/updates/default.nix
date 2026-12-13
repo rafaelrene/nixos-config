@@ -45,6 +45,7 @@ let
         runtimeInputs = with pkgs; [
           coreutils
           curl
+          diffutils
           nix
           zsh
           jq
