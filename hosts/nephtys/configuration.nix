@@ -21,6 +21,7 @@ in
       skhd
       proton-pass
       ungoogled-chromium
+      xcode
     ];
 
     nixpkgs.hostPlatform = "aarch64-darwin";
