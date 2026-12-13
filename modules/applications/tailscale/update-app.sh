@@ -39,6 +39,7 @@ tailscale_before_app_copy() {
 			return 1
 		fi
 	done
+	if application_current Tailscale.app; then return 0; fi
 	# Nix extracts the app from the signed pkg without running Apple's installer.
 	# Assess the original pkg to register its stapled ticket, then the extracted app.
 	# Do this while the existing VPN and DNS are still available. Failure leaves

@@ -37,20 +37,25 @@ in
               && !(lib.hasInfix "# and we can reset it to ensure the user gets another prompt" line)
             ) (lib.splitString "\n" config.system.activationScripts.script.text)
           );
+          # Retain nix-darwin's copy flags and stale-app pruning for every cache miss.
+          appCopy = ''/bin/rsync "''${rsyncFlags[@]}"'';
           script =
             lib.replaceStrings
               [
+                appCopy
                 "launchctl unload '/Library/LaunchDaemons/"
                 "launchctl load -w '/Library/LaunchDaemons/"
                 ''launchctl unload "/Library/LaunchDaemons/''
               ]
               [
+                ''${appCopy} "''${app_excludes[@]}"''
                 "system_launchctl unload '/Library/LaunchDaemons/"
                 "system_launchctl load -w '/Library/LaunchDaemons/"
                 ''system_launchctl unload "/Library/LaunchDaemons/''
               ]
               filtered;
         in
+        assert lib.assertMsg (lib.hasInfix appCopy filtered) "nix-darwin application copy flags changed.";
         assert lib.assertMsg (
           !lib.hasInfix "tccutil reset " script
         ) "Darwin activation must not reset existing macOS privacy approvals.";

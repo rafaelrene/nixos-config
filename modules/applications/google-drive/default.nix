@@ -80,6 +80,14 @@ in
             /usr/bin/mcxrefresh -n ${lib.escapeShellArg config.system.primaryUser}
           ''
         );
+        # Apply the vendor helper mode before recording the installed bundle.
+        applications.text = lib.mkOrder 1550 ''
+          helper='/Applications/Nix Apps/Google Drive.app/Contents/MacOS/mount_helper'
+          if [[ "$(/usr/bin/stat -f '%u:%g:%Lp' "$helper")" != 0:0:4755 ]]; then
+            chown root:wheel "$helper"
+            chmod 4755 "$helper"
+          fi
+        '';
         postActivation.text = lib.mkAfter ''
           # Upstream helpers use this fixed path. Keep just one actual app bundle.
           destination="/Applications/Google Drive.app"
@@ -92,9 +100,6 @@ in
           else
             ln -s "$target" "$destination"
           fi
-          # Match the vendor installer's mount-helper permissions, outside the store.
-          chown root:wheel '/Applications/Nix Apps/Google Drive.app/Contents/MacOS/mount_helper'
-          chmod 4755 '/Applications/Nix Apps/Google Drive.app/Contents/MacOS/mount_helper'
           # Merge only Drive's update policy; retain policies for other Google apps.
           (
             set -eu
@@ -105,6 +110,9 @@ in
               /usr/bin/defaults export "$domain" - | /usr/bin/plutil -convert json -o "$policy.json" -
             else
               echo '{}' > "$policy.json"
+            fi
+            if ${lib.getExe pkgs.jq} -e '.updatePolicies["com.google.drivefs"].UpdateDefault == 3' "$policy.json" >/dev/null; then
+              exit 0
             fi
             ${lib.getExe pkgs.jq} '.updatePolicies["com.google.drivefs"].UpdateDefault = 3' "$policy.json" > "$policy"
             /usr/bin/plutil -convert xml1 "$policy"

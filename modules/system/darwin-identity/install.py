@@ -10,10 +10,12 @@ import re
 import secrets
 import shlex
 import shutil
+import ssl
 import stat
 import subprocess
 import sys
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -41,7 +43,7 @@ def run(arguments, *, check=True, redactions=(), input_text=None):
 
 def owned(path, *, directory=False, protected=False):
     metadata = path.lstat()
-    if path.is_symlink() or metadata.st_uid != os.geteuid():
+    if stat.S_ISLNK(metadata.st_mode) or metadata.st_uid != os.geteuid():
         raise InstallationError(f"Not an owned physical path: {path}")
     if directory and not stat.S_ISDIR(metadata.st_mode):
         raise InstallationError(f"Not a directory: {path}")
@@ -80,6 +82,54 @@ def writable(path, modes):
     metadata = owned(path, directory=path.is_dir())
     modes[path] = stat.S_IMODE(metadata.st_mode)
     os.chmod(path, modes[path] | stat.S_IWUSR)
+
+
+def metadata_key(info):
+    return [
+        info.st_dev,
+        info.st_ino,
+        info.st_mode,
+        info.st_uid,
+        info.st_gid,
+        info.st_size,
+        info.st_mtime_ns,
+        info.st_ctime_ns,
+    ]
+
+
+def tree_key(path, *, application=False):
+    """Fingerprint every entry without following symlinks or reading file contents."""
+    value = hashlib.sha256()
+
+    def visit(name, location, info):
+        key = metadata_key(info)
+        if application and not name:
+            # nix-darwin probes App Management by touching the bundle's .DS_Store.
+            key = key[:5]
+        value.update(os.fsencode(name) + b"\0" + str(key).encode())
+        if stat.S_ISLNK(info.st_mode):
+            value.update(os.fsencode(os.readlink(location)) + b"\0")
+        elif stat.S_ISDIR(info.st_mode):
+            with os.scandir(location) as entries:
+                for entry in sorted(entries, key=lambda item: item.name):
+                    child = entry.stat(follow_symlinks=False)
+                    if (
+                        application
+                        and not name
+                        and entry.name == ".DS_Store"
+                        and stat.S_ISREG(child.st_mode)
+                        and not child.st_size
+                    ):
+                        continue
+                    visit(entry.name, entry.path, child)
+            value.update(b"\0")
+
+    visit("", path, path.lstat())
+    return value.hexdigest()
+
+
+def certificate_fingerprint(path):
+    return hashlib.sha1(ssl.PEM_cert_to_DER_cert(path.read_text())).hexdigest().upper()
 
 
 def digest(path):
@@ -202,6 +252,8 @@ def replace(temporary, destination):
 class Installer:
     def __init__(self, manifest):
         self.manifest = manifest
+        self.checked_directories = set()
+        self.unlocked = False
         self.state = Path(manifest["state"])
         self.bin = Path(manifest["bin"])
         self.identity_state = Path(manifest.get("identityState", manifest["state"]))
@@ -327,6 +379,7 @@ class Installer:
     def resources(self):
         record_file = self.state / "resources.json"
         records = read_json(record_file)
+        original_records = records.copy()
         desired = {}
         for kind, field in (
             ("link", "resourceSymlinks"),
@@ -355,13 +408,12 @@ class Installer:
                 parent /= component
                 directory(parent)
                 owned(parent, directory=True, protected=True)
-            inputs = str(source) if kind == "link" else digest(source)
             tree_aliases = {
                 path: target
                 for path, target in aliases.items()
                 if path.is_relative_to(destination)
             }
-            inputs += json.dumps(
+            alias_inputs = json.dumps(
                 {
                     str(path.relative_to(destination)): str(target)
                     for path, target in tree_aliases.items()
@@ -369,6 +421,17 @@ class Installer:
                 sort_keys=True,
             )
             previous = records.get(str(destination))
+            if (
+                previous
+                and source.is_relative_to("/nix/store")
+                and previous.get("source_path") == str(source) + alias_inputs
+                and previous["kind"] == kind
+                and previous.get("identity") == self.sha1
+                and os.path.lexists(destination)
+                and previous.get("stat") == tree_key(destination)
+            ):
+                continue
+            inputs = (str(source) if kind == "link" else digest(source)) + alias_inputs
             old_requirements = (
                 previous or self.previous_record(destination, "resources") or {}
             ).get("requirements", {})
@@ -383,9 +446,15 @@ class Installer:
                         f"Refusing to replace a changed or unmanaged resource: {destination}"
                     )
                 if (
-                    previous.get("source") == inputs
+                    previous.get("kind") == kind
+                    and previous.get("source") == inputs
                     and previous.get("identity") == self.sha1
                 ):
+                    records[str(destination)] = dict(
+                        previous,
+                        source_path=str(source) + alias_inputs,
+                        stat=tree_key(destination),
+                    )
                     continue
             temporary = destination.parent / (
                 "." + destination.name + "." + secrets.token_hex(8)
@@ -457,6 +526,8 @@ class Installer:
                 replace(temporary, destination)
                 records[str(destination)] = {
                     "kind": kind,
+                    "source_path": str(source) + alias_inputs,
+                    "stat": tree_key(destination),
                     "source": inputs,
                     "installed": digest(destination),
                     "inode": destination.lstat().st_ino,
@@ -481,7 +552,8 @@ class Installer:
                     )
                 remove(destination)
             del records[path]
-        write_json(record_file, records)
+        if records != original_records:
+            write_json(record_file, records)
 
     def security(self, arguments):
         # Feed security's command parser over stdin; passwords never enter argv.
@@ -592,23 +664,7 @@ class Installer:
                             self.keychain,
                         ]
                     )
-                    fingerprint = (
-                        run(
-                            [
-                                self.manifest["openssl"],
-                                "x509",
-                                "-in",
-                                self.certificate,
-                                "-noout",
-                                "-fingerprint",
-                                "-sha1",
-                            ]
-                        )
-                        .stdout.strip()
-                        .split("=", 1)[1]
-                        .replace(":", "")
-                        .upper()
-                    )
+                    fingerprint = certificate_fingerprint(self.certificate)
                     write_json(self.identity_file, {"sha1": fingerprint})
                 finally:
                     self.security(["list-keychains", "-d", "user", "-s", *previous])
@@ -620,8 +676,8 @@ class Installer:
             self.keychain,
             self.identity_file,
         ):
-            owned(path)
-            os.chmod(path, 0o600)
+            if stat.S_IMODE(owned(path).st_mode) != 0o600:
+                os.chmod(path, 0o600)
         self.password = self.password_file.read_text().strip()
         self.sha1 = read_json(self.identity_file)["sha1"]
         if not re.fullmatch(r"[A-F0-9]{40}", self.sha1) or not re.fullmatch(
@@ -630,27 +686,15 @@ class Installer:
             raise InstallationError(
                 "Invalid persistent signing identity; restore its backup"
             )
-        fingerprint = (
-            run(
-                [
-                    self.manifest["openssl"],
-                    "x509",
-                    "-in",
-                    self.certificate,
-                    "-noout",
-                    "-fingerprint",
-                    "-sha1",
-                ]
-            )
-            .stdout.strip()
-            .split("=", 1)[1]
-            .replace(":", "")
-            .upper()
-        )
+        fingerprint = certificate_fingerprint(self.certificate)
         if fingerprint != self.sha1:
             raise InstallationError(
                 "Persistent signing certificate does not match its identity"
             )
+
+    def unlock(self):
+        if self.unlocked:
+            return
         self.security(["unlock-keychain", "-p", self.password, self.keychain])
         identities = self.security(
             ["find-identity", "-p", "codesigning", self.keychain]
@@ -659,11 +703,13 @@ class Installer:
             raise InstallationError(
                 "Persistent signing key is missing; restore its backup"
             )
+        self.unlocked = True
 
     def requirement(self, identifier):
         return f'identifier "{identifier}" and certificate leaf = H"{self.sha1}"'
 
     def sign(self, path, identifier):
+        self.unlock()
         run(
             [
                 "/usr/bin/codesign",
@@ -682,14 +728,17 @@ class Installer:
         verify(path, self.requirement(identifier))
 
     def executable(self, source, destination, identifier, records):
-        if destination.is_relative_to(self.bin):
-            parent = self.bin
-            for component in destination.parent.relative_to(self.bin).parts:
-                parent /= component
-                directory(parent)
-                owned(parent, directory=True, protected=True)
-        directory(destination.parent)
-        owned(destination.parent, directory=True, protected=True)
+        if destination.parent not in self.checked_directories:
+            if destination.is_relative_to(self.bin):
+                parent = self.bin
+                for component in destination.parent.relative_to(self.bin).parts:
+                    parent /= component
+                    directory(parent)
+                    owned(parent, directory=True, protected=True)
+            else:
+                directory(destination.parent)
+                owned(destination.parent, directory=True, protected=True)
+            self.checked_directories.add(destination.parent)
         previous = records.get(str(destination))
         alias = None
         if source.is_symlink():
@@ -705,46 +754,64 @@ class Installer:
                 or target.is_relative_to(Path(self.manifest["installedApplications"]))
             ):
                 alias = str(target)
+        resolved_source = None if alias else source.resolve()
+        source_path_key = f"alias:{alias}" if alias else str(resolved_source)
+        current = destination.lstat() if os.path.lexists(destination) else None
+        if current and current.st_uid != os.geteuid():
+            raise InstallationError(
+                f"Destination belongs to another user: {destination}"
+            )
+
+        unchanged = (
+            current
+            and previous
+            and previous.get("identity") == self.sha1
+            and previous.get("stat") == metadata_key(current)
+            and (not alias or os.readlink(destination) == alias)
+        )
+        if (
+            unchanged
+            and (alias or resolved_source.is_relative_to("/nix/store"))
+            and previous.get("source_path") == source_path_key
+        ):
+            return False
         source_hash = (
             hashlib.sha256(alias.encode()).hexdigest()
             if alias
-            else digest(source.resolve())
+            else digest(resolved_source)
         )
-        if destination.exists() or destination.is_symlink():
-            current = destination.lstat()
-            if current.st_uid != os.geteuid():
-                raise InstallationError(
-                    f"Destination belongs to another user: {destination}"
-                )
-            if (
-                previous
-                and previous["source"] == source_hash
-                and previous["installed"] == digest(destination)
-            ):
-                if not alias and macho(destination):
-                    verify(
-                        destination,
-                        previous.get("requirement") or self.requirement(identifier),
+        if current:
+            if previous:
+                if not unchanged and previous["installed"] != digest(destination):
+                    raise InstallationError(
+                        f"Managed executable changed outside activation: {destination}"
                     )
-                return
-            if previous and previous["installed"] != digest(destination):
-                raise InstallationError(
-                    f"Managed executable changed outside activation: {destination}"
-                )
-            if not previous:
+                if previous["source"] == source_hash:
+                    if not unchanged and not alias and macho(destination):
+                        verify(
+                            destination,
+                            previous.get("requirement") or self.requirement(identifier),
+                        )
+                    previous.update(
+                        identity=self.sha1,
+                        source_path=source_path_key,
+                        stat=metadata_key(current),
+                    )
+                    return True
+            else:
                 existing = (
                     signature(destination) if not destination.is_symlink() else None
                 )
                 original = (
-                    signature(source.resolve())
-                    if not alias and macho(source.resolve())
+                    signature(resolved_source)
+                    if not alias and macho(resolved_source)
                     else None
                 )
                 expected = (
                     original["identifier"]
                     if original
                     and not original["adhoc"]
-                    and verify(source.resolve(), original["requirement"], check=False)
+                    and verify(resolved_source, original["requirement"], check=False)
                     else identifier
                 )
                 if not existing or existing["identifier"] != expected:
@@ -764,10 +831,10 @@ class Installer:
             if alias:
                 temporary.symlink_to(alias)
             else:
-                shutil.copyfile(source.resolve(), temporary)
+                shutil.copyfile(resolved_source, temporary)
                 os.chmod(temporary, source.stat().st_mode & 0o777)
                 if macho(temporary):
-                    previous = (
+                    prev_rec = (
                         self.previous_record(destination, "executables")
                         if old is None
                         else None
@@ -777,22 +844,28 @@ class Installer:
                         identifier,
                         old["requirement"]
                         if old
-                        else (previous or {}).get("requirement"),
+                        else (prev_rec or {}).get("requirement"),
                         preserve_identity=destination == self.bin / "bash",
                     )
             os.replace(temporary, destination)
+            installed_meta = destination.lstat()
             records[str(destination)] = {
                 "source": source_hash,
+                "source_path": source_path_key,
+                "identity": self.sha1,
                 "installed": digest(destination),
-                "inode": destination.lstat().st_ino,
+                "inode": installed_meta.st_ino,
+                "stat": metadata_key(installed_meta),
                 "requirement": requirement,
             }
+            return True
         finally:
             temporary.unlink(missing_ok=True)
 
     def executables(self, bootstrap=False):
         record_file = self.state / "executables.json"
         records = read_json(record_file)
+        dirty = False
         desired = {}
         payload_bin = Path(self.manifest["payload"]) / "bin"
         resource_paths = set()
@@ -834,26 +907,30 @@ class Installer:
                     Path(item["source"]),
                     item["identifier"],
                 )
-        for path, (source, identifier) in desired.items():
-            self.executable(source, Path(path), identifier, records)
-            write_json(record_file, records)
-        if not bootstrap:
-            for path in list(records.keys() - desired.keys()):
-                destination = Path(path)
-                owned(destination.parent, directory=True)
-                if destination.exists() or destination.is_symlink():
-                    metadata = destination.lstat()
-                    if (
-                        metadata.st_uid != os.geteuid()
-                        or metadata.st_ino != records[path]["inode"]
-                        or digest(destination) != records[path]["installed"]
-                    ):
-                        raise InstallationError(
-                            f"Managed executable changed outside activation: {destination}"
-                        )
-                    destination.unlink()
-                del records[path]
-        write_json(record_file, records)
+        try:
+            for path, (source, identifier) in desired.items():
+                if self.executable(source, Path(path), identifier, records):
+                    dirty = True
+            if not bootstrap:
+                for path in list(records.keys() - desired.keys()):
+                    destination = Path(path)
+                    owned(destination.parent, directory=True)
+                    if destination.exists() or destination.is_symlink():
+                        metadata = destination.lstat()
+                        if (
+                            metadata.st_uid != os.geteuid()
+                            or metadata.st_ino != records[path]["inode"]
+                            or digest(destination) != records[path]["installed"]
+                        ):
+                            raise InstallationError(
+                                f"Managed executable changed outside activation: {destination}"
+                            )
+                        destination.unlink()
+                    del records[path]
+                    dirty = True
+        finally:
+            if dirty:
+                write_json(record_file, records)
         if not bootstrap:
             self.resources()
 
@@ -1039,76 +1116,93 @@ class Installer:
                         os.chmod(path, mode & ~(0o222 if readonly else 0))
         return requirements
 
-    def applications(self):
+    def application_inputs(self, source):
+        override = Path(self.manifest["payload"]) / "app-overrides" / source.name
+        return str(source.resolve()) + (digest(override) if override.exists() else "")
+
+    def current_applications(self):
+        """Share a single metadata scan with the copy, signing and application hooks."""
+        installed = Path(self.manifest["installedApplications"])
+        if not installed.exists() or installed.is_symlink():
+            return
+        owned(installed, directory=True, protected=True)
+        records = read_json(self.state / "applications.json")
+        for source in Path(self.manifest["applications"]).glob("*.app"):
+            previous = records.get(source.name)
+            destination = installed / source.name
+            if (
+                previous
+                and previous.get("identity") == self.sha1
+                and previous["source"] == self.application_inputs(source)
+                and destination.is_dir()
+                and not destination.is_symlink()
+                and not re.search(r"[\n\r*?\[\]\\]", source.name)
+                and previous.get("stat") == tree_key(destination, application=True)
+            ):
+                print(source.name)
+
+    def applications(self, current):
         installed = Path(self.manifest["installedApplications"])
         owned(installed, directory=True, protected=True)
         record_file = self.state / "applications.json"
         records = read_json(record_file)
-        applications = Path(self.manifest["applications"])
-        overrides = Path(self.manifest["payload"]) / "app-overrides"
-        names = set()
-        for source in sorted(applications.glob("*.app")):
-            names.add(source.name)
-            destination = installed / source.name
+        sources = {p.name: p for p in Path(self.manifest["applications"]).glob("*.app")}
+        updated = {name: records[name] for name in current if name in sources}
+
+        def verify_vendor(name):
+            source = sources[name]
+            destination = installed / name
             if not stat.S_ISDIR(destination.lstat().st_mode):
                 raise InstallationError(f"Not a physical app bundle: {destination}")
             original = signature(source)
-            override = overrides / source.name
             if (
-                original
-                and not original["adhoc"]
-                and verify(source, original["requirement"], deep=True, check=False)
+                not original
+                or original["adhoc"]
+                or not verify(source, original["requirement"], deep=True, check=False)
             ):
-                if override.exists():
-                    raise InstallationError(
-                        f"Refusing to modify a vendor-signed app: {source.name}"
-                    )
-                verify(destination, original["requirement"], deep=True)
-                continue
-            # nix-darwin preserves existing app owners. Vendor bundles are only
-            # verified; local bundles must be owned before we change their code.
-            owned(destination, directory=True)
-            inputs = str(source.resolve()) + (
-                digest(override) if override.exists() else ""
-            )
-            previous = records.get(source.name)
-            if (
-                previous
-                and previous["source"] == inputs
-                and previous["installed"] == digest(destination)
+                return name, None
+            if (Path(self.manifest["payload"]) / "app-overrides" / name).exists():
+                raise InstallationError(
+                    f"Refusing to modify a vendor-signed app: {name}"
+                )
+            verify(destination, original["requirement"], deep=True)
+            return name, original
+
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            for name, vendor in pool.map(
+                verify_vendor, sorted(sources.keys() - current)
             ):
-                for relative, requirement in previous.get("requirements", {}).items():
-                    verify(
-                        destination / relative,
-                        requirement,
-                        deep=(destination / relative).is_dir(),
+                source = sources[name]
+                destination = installed / name
+                record = {
+                    "source": self.application_inputs(source),
+                    "identity": self.sha1,
+                }
+                if vendor:
+                    record["installed"] = None
+                else:
+                    owned(destination, directory=True)
+                    override = Path(self.manifest["payload"]) / "app-overrides" / name
+                    record["requirements"] = self.seal_application(
+                        source, destination, override, records.get(name)
                     )
-                verify(destination, deep=True)
-                continue
-            requirements = self.seal_application(
-                source, destination, override, previous
-            )
-            records[source.name] = {
-                "source": inputs,
-                "installed": digest(destination),
-                "requirements": requirements,
-            }
-            write_json(record_file, records)
-        write_json(
-            record_file,
-            {name: record for name, record in records.items() if name in names},
-        )
+                    record["installed"] = digest(destination)
+                record["stat"] = tree_key(destination, application=True)
+                updated[name] = record
+        if updated != records:
+            write_json(record_file, updated)
 
 
 def main():
     os.umask(0o077)
-    if len(sys.argv) != 3 or sys.argv[2] not in (
+    if len(sys.argv) < 3 or sys.argv[2] not in (
         "bootstrap",
         "executables",
+        "current-applications",
         "applications",
     ):
         raise InstallationError(
-            "Usage: install.py MANIFEST bootstrap|executables|applications"
+            "Usage: install.py MANIFEST bootstrap|executables|current-applications|applications"
         )
     manifest = json.loads(Path(sys.argv[1]).read_text())
     installer = Installer(manifest)
@@ -1117,8 +1211,10 @@ def main():
     with locked(lock_path):
         installer.identity()
         os.umask(0o022)
-        if sys.argv[2] == "applications":
-            installer.applications()
+        if sys.argv[2] == "current-applications":
+            installer.current_applications()
+        elif sys.argv[2] == "applications":
+            installer.applications(set(sys.argv[3:]))
         else:
             installer.executables(bootstrap=sys.argv[2] == "bootstrap")
 
