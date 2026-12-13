@@ -269,4 +269,5 @@ if __name__ == "__main__":
     try:
         display(Path(sys.argv[1]), sys.argv[2])
     except KeyboardInterrupt:
-        pass
+        if not os.environ.get("NO_COLOR"):
+            sys.stdout.write("\033[0m")
