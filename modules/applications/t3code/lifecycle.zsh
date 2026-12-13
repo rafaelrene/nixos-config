@@ -115,9 +115,12 @@ healthy() {
   local target=$1 running pid listener descriptor version executable configuration
   running=$(cat "$state/running.json" 2>/dev/null) || return 1
   pid=$(server_pid) || return 1
-  jq -e --arg generation "$target" --arg pid "$pid" '.generation == $generation and (.pid | tostring) == $pid' <<<"$running" >/dev/null || return 1
+  jq -e --arg pid "$pid" '(.pid | tostring) == $pid' <<<"$running" >/dev/null || return 1
   configuration=$(readlink -f "$serverConfiguration") || return 1
-  jq -e --arg configuration "$configuration" '.configuration == $configuration' <<<"$running" >/dev/null || return 1
+  if ! jq -e --arg generation "$target" --arg configuration "$configuration" \
+    '.generation == $generation and .configuration == $configuration' <<<"$running" >/dev/null; then
+    [[ "$darwin" == true ]] && "$desktopCommand" "$settings_file" same-server "$target" <<<"$running" || return 1
+  fi
   if [[ "$darwin" == true ]]; then
     executable=$("$processCommand" -p "$pid" -o comm=) || return 1
     [[ "$executable" == "${profile}-executables/bin/"* ]] || return 1
@@ -302,6 +305,12 @@ recover() {
   clear_journal || return
   print -- 'T3 Code: the previous release is running. Database files were left untouched.'
 }
+can_keep_running() {
+  local old=$1 target=$2 rollback=$3
+  [[ "$old" == "$target" ]] && return 0
+  [[ "$darwin" == true && "$rollback" == false && -n "$old" &&
+    "$old/share/darwin-identity/manifest.json" -ef "$target/share/darwin-identity/manifest.json" ]]
+}
 activate() {
   local rollback=$1 old target old_version target_version='' processes clients clients_current=true reopen=false activation_failure
   old=$(active) || return
@@ -321,8 +330,13 @@ activate() {
     if [[ "$(jq 'length' <<<"$clients")" != 1 ]]; then clients_current=false
     elif ! desktop_current "$(jq -r '.[0].pid' <<<"$clients")" "$target"; then clients_current=false; fi
   fi
-  if [[ "$old" == "$target" && "$clients_current" == true ]] && healthy "$target" && app_current "$target"; then
+  if [[ "$clients_current" == true ]] && can_keep_running "$old" "$target" "$rollback" &&
+    healthy "$target" && app_current "$target"; then
     install_executables "$target" || return
+    if [[ "$old" != "$target" ]]; then
+      desktop_action install "$target" || return
+      run nix build --no-link --profile "$profile" "$target" || return
+    fi
     desktop_action dock "$target" || return
     print -- 'T3 Code: the active server and desktop are current.'
     return
