@@ -50,7 +50,7 @@ if $upgrade; then
   fi
 fi
 
-update_step 'building and switching the system' "$github_auth" sudo --preserve-env=NIX_CONFIG "$rebuild" switch --flake "$checkout#$hostname" || exit $?
+update_step 'building and switching the system' "$github_auth" sudo --preserve-env=NIX_CONFIG "$rebuild" "$checkout" || exit $?
 # Read the applied configuration so removed features are not activated by an old ns.
 update_phase='reading the applied update commands'
 targets=$(cat "$targets_file")

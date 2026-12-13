@@ -14,7 +14,10 @@ let
       notify = features.updates.notify { inherit pkgs; };
       home = config.users.users.${config.workstation.user}.home;
       state = "${home}/.local/state/nix-updates";
-      system = if pkgs.stdenv.hostPlatform.isDarwin then "darwin" else "nixos";
+      darwin = pkgs.stdenv.hostPlatform.isDarwin;
+      system = if darwin then "darwin" else "nixos";
+      host = config.networking.hostName;
+      configuration = "${system}Configurations.${host}";
       build = config.system.build;
       agents = lib.filterAttrs (_: package: package != null) {
         codex = build.codexUpdater or null;
@@ -25,7 +28,7 @@ let
       stageSettings = pkgs.writeText "nix-update-targets.json" (
         builtins.toJSON {
           agents = map lib.getExe (lib.attrValues agents);
-          releases = "${system}Configurations.${config.networking.hostName}.config.system.build.updateReleases";
+          releases = "${configuration}.config.system.build.updateReleases";
           t3 =
             if build ? t3codeUpdater then
               {
@@ -52,11 +55,33 @@ let
             ${./updates.zsh} ${lib.escapeShellArg config.workstation.checkout} ${./update-frontend-design.sh} ${stageSettings} "$@"
         '';
       };
+      rebuild = features.shell.application {
+        inherit pkgs;
+        name = "nix-switch-system";
+        text =
+          let
+            output = if darwin then "system" else "config.system.build.toplevel";
+            activate =
+              if darwin then
+                ''"$current/sw/bin/darwin-rebuild" activate''
+              else
+                ''"$current/sw/bin/nixos-rebuild" switch --no-reexec --store-path "$current"'';
+          in
+          ''
+            # Only probe Nix's pure evaluation cache. A miss must leave evaluation and lock updates to rebuild.
+            if current=$(NIX_ALLOW_EVAL=0 ${config.nix.package}/bin/nix path-info --offline --no-update-lock-file \
+                --no-accept-flake-config "$1#${configuration}.${output}" 2>/dev/null) &&
+              [[ "$current" -ef /run/current-system && "$current" -ef /nix/var/nix/profiles/system ]]; then
+              echo "Reactivating the current system configuration..."
+              exec ${activate}
+            fi
+            exec ${system}-rebuild switch --flake "$1#${host}"
+          '';
+      };
       settings = pkgs.writeText "nix-switch.zsh" (
         lib.toShellVars {
           checkout = config.workstation.checkout;
-          hostname = config.networking.hostName;
-          rebuild = if pkgs.stdenv.hostPlatform.isDarwin then "darwin-rebuild" else "nixos-rebuild";
+          rebuild = lib.getExe rebuild;
           github_auth = lib.getExe githubAuth;
           package_updater = lib.getExe updater;
           targets_file = "/etc/nix-update-targets.json";
