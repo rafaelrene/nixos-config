@@ -50,7 +50,8 @@ On macOS, both install and select the Xcode release pinned by Nixpkgs through
 Local branches without an upstream and detached worktrees build as they are.
 Nix update and rebuild commands reuse the GitHub CLI login when available.
 T3 updates select one official nightly with matching server and desktop artifacts
-for all machines. Update commands report failures and send system notifications.
+for all machines. Background updates notify only on failure.
+Both `ns` modes notify when a password is needed and when the run finishes.
 Codex, Claude Code, Antigravity, and T3 Code stage and activate independently.
 
 Devenv tracks upstream `main` and updates with `nup` and `nups`.
