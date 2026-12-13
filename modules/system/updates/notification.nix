@@ -16,7 +16,11 @@
       text =
         if darwin then
           ''
-            exec /usr/bin/osascript ${./notify.applescript} "$@"
+            output=$(/usr/bin/osascript ${./notify.applescript} "$@" 2>&1) || {
+              status=$?
+              printf '%s\n' "$output" >&2
+              exit "$status"
+            }
           ''
         else
           ''
