@@ -17,6 +17,12 @@
         t3code
         twg
       ])
-      ++ lib.optional (platform == "darwin") (config.features.modulesFor "darwin").safari;
+      ++ lib.optionals (platform == "darwin") (
+        with (config.features.modulesFor "darwin");
+        [
+          safari
+          xcode
+        ]
+      );
   });
 }

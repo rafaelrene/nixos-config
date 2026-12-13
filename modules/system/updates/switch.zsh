@@ -11,7 +11,7 @@ for argument in "$@"; do
       -u|--upgrade-packages) upgrade=true; continue ;;
       -h|--help)
         print -- 'Usage: ns [-u|--upgrade-packages] [checkout]'
-        print -- 'Fast-forward the checkout when it has an upstream, build and switch, then activate staged coding agents and T3.'
+        print -- 'Fast-forward the checkout when it has an upstream, build and switch, then run setup from the new system.'
         print -- 'With -u, refresh inputs and stage the newest official T3 nightly first.'
         exit 0 ;;
       --) positional=true; continue ;;
@@ -51,20 +51,17 @@ if $upgrade; then
 fi
 
 update_step 'building and switching the system' "$github_auth" sudo --preserve-env=NIX_CONFIG "$rebuild" "$checkout" || exit $?
-# Read the applied configuration so removed features are not activated by an old ns.
-update_phase='reading the applied update commands'
-targets=$(cat "$targets_file")
-agent_updaters=("${(@f)$(jq -r '.agents[]' <<<"$targets")}")
-t3_activator=$(jq -r '.t3.activate // empty' <<<"$targets")
-update_phase='activating staged applications'
-for agent_updater in "${agent_updaters[@]}"; do
-  [[ -n "$agent_updater" ]] || continue
-  start_update "activating ${agent_updater:t}" "$agent_updater" --activate
-done
-if [[ -n "$t3_activator" ]]; then
-  start_update 'activating T3 Code' "$t3_activator"
+update_phase='reading the applied post-switch command'
+post_switch=$(jq -r '.postSwitch // empty' "$targets_file")
+# Older generations only publish individual application commands.
+if [[ -n "$post_switch" ]]; then
+  activation=("$post_switch")
+else
+  activation=("$fallback_post_switch" "$targets_file")
 fi
-wait_updates
+if ! update_step 'running post-switch commands' "${activation[@]}"; then
+  failures+=('application activation')
+fi
 if (( ${#failures} )); then
   update_failure="System applied. Failed steps: ${(j:, :)failures}. Each updater reports its own result above."
   exit 1

@@ -1,3 +1,35 @@
+update_step() {
+  update_phase=$1
+  shift
+  print -- "$update_title: $update_phase..."
+  "$@"
+}
+
+update_pids=()
+update_labels=()
+start_update() {
+  local label=$1
+  shift
+  print -- "$update_title: $label..."
+  "$@" &
+  update_pids+=($!)
+  update_labels+=("$label")
+}
+
+# Reap every job before the next phase can read the checkout or switch profiles.
+wait_updates() {
+  local index
+  for ((index = 1; index <= ${#update_pids}; index++)); do
+    if ! wait "${update_pids[index]}"; then
+      failures+=("${update_labels[index]}")
+    fi
+  done
+  update_pids=()
+  update_labels=()
+}
+
+if [[ ${1-} == --functions ]]; then return; fi
+
 # Run the command in a child so tee preserves its full output and exit status.
 setopt NO_UNSET PIPE_FAIL
 if [[ ${1-} != --run ]]; then
@@ -29,36 +61,6 @@ update_failure=''
 update_failure_marker=''
 update_background=false
 update_notifications=${NIX_UPDATE_NOTIFY:-true}
-
-update_step() {
-  update_phase=$1
-  shift
-  print -- "$update_title: $update_phase..."
-  "$@"
-}
-
-update_pids=()
-update_labels=()
-start_update() {
-  local label=$1
-  shift
-  print -- "$update_title: $label..."
-  "$@" &
-  update_pids+=($!)
-  update_labels+=("$label")
-}
-
-# Reap every job before the next phase can read the checkout or switch profiles.
-wait_updates() {
-  local index
-  for ((index = 1; index <= ${#update_pids}; index++)); do
-    if ! wait "${update_pids[index]}"; then
-      failures+=("${update_labels[index]}")
-    fi
-  done
-  update_pids=()
-  update_labels=()
-}
 
 TRAPEXIT() {
   local result=$? outcome=success message

@@ -25,9 +25,10 @@ let
         antigravity-cli = build.antigravityUpdater or null;
       };
       releaseNames = lib.attrNames agents ++ lib.optional (build ? t3codeUpdater) "t3code";
-      stageSettings = pkgs.writeText "nix-update-targets.json" (
+      applicationSettings = pkgs.writeText "nix-application-updates.json" (
         builtins.toJSON {
           agents = map lib.getExe (lib.attrValues agents);
+          xcode = if build ? xcodeSetup then lib.getExe build.xcodeSetup else null;
           releases = "${configuration}.config.system.build.updateReleases";
           t3 =
             if build ? t3codeUpdater then
@@ -39,6 +40,19 @@ let
               null;
         }
       );
+      postSwitch = features.shell.application {
+        inherit pkgs;
+        name = "ns-post-switch";
+        runtimeInputs = [ pkgs.jq ];
+        text = ''
+          # Older ns runs --activate jobs in the background without standard input.
+          if [[ "''${1-}" == --activate ]]; then
+            shift
+            if { true </dev/tty; } 2>/dev/null; then exec </dev/tty; fi
+          fi
+          exec ${runtimes.zsh} -f ${./post-switch.zsh} ${./report.zsh} "''${1:-${applicationSettings}}"
+        '';
+      };
       updater = features.shell.application {
         inherit pkgs;
         name = "nix-update-packages";
@@ -53,7 +67,7 @@ let
         text = ''
           exec ${lib.getExe githubAuth} ${runtimes.zsh} -f ${./report.zsh} \
             'Nix package updates' ${lib.escapeShellArg "${state}/packages.log"} ${lib.getExe notify} \
-            ${./updates.zsh} ${lib.escapeShellArg config.workstation.checkout} ${./update-frontend-design.sh} ${stageSettings} "$@"
+            ${./updates.zsh} ${lib.escapeShellArg config.workstation.checkout} ${./update-frontend-design.sh} ${applicationSettings} "$@"
         '';
       };
       rebuild = features.shell.application {
@@ -86,6 +100,7 @@ let
           github_auth = lib.getExe githubAuth;
           package_updater = lib.getExe updater;
           targets_file = "/etc/nix-update-targets.json";
+          fallback_post_switch = lib.getExe postSwitch;
         }
       );
       switch = features.shell.application {
@@ -108,7 +123,11 @@ let
     {
       system.build.ns = switch;
       system.build.updateReleases = pkgs.linkFarm "nix-update-releases" (lib.getAttrs releaseNames build);
-      environment.etc."nix-update-targets.json".source = stageSettings;
+      environment.etc."nix-update-targets.json".text = builtins.toJSON {
+        postSwitch = lib.getExe postSwitch;
+        # Already-installed versions of ns dispatch only the agents and T3 entries.
+        agents = [ (lib.getExe postSwitch) ];
+      };
       environment.systemPackages = [
         updater
         switch
