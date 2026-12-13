@@ -89,7 +89,7 @@ desktop_processes() {
           (.command | startswith($retained + "/Contents/")))))]'
 }
 desktops() {
-  desktop_processes | jq '[.[] | select(.command | contains(" --type=") | not)] | . as $clients | [.[] | select(.ppid as $parent | $clients | any(.pid == $parent) | not)]'
+  jq '[.[] | select(.command | contains(" --type=") | not)] | . as $clients | [.[] | select(.ppid as $parent | $clients | any(.pid == $parent) | not)]'
 }
 desktop_current() {
   local pid=$1 target=$2 result version mapped
@@ -172,7 +172,7 @@ request() {
   fi
 }
 launch() {
-  local target existing clients pid attempt
+  local target existing clients pid deadline
   target=$(active) || return
   if [[ "$darwin" == true ]]; then
     if [[ -z "$target" ]]; then fail 'No T3 Code release is installed.'; return; fi
@@ -181,16 +181,17 @@ launch() {
     fail "T3 Code's active server is not ready. Run t3-activate, then reopen the desktop."
     return
   fi
-  existing=$(desktops) || return
+  existing=$(desktop_processes | desktops) || return
   if (( $(jq 'length' <<<"$existing") > 1 )); then fail 'An outdated or duplicate T3 Code desktop is running. Run t3-activate to replace it.'; return; fi
   for pid in ${(f)"$(jq -r '.[].pid' <<<"$existing")"}; do
     if ! desktop_current "$pid" "$target"; then fail 'An outdated or duplicate T3 Code desktop is running. Run t3-activate to replace it.'; return; fi
   done
   run "$spawn" "$@" || return
-  for ((attempt = 1; attempt <= 30; attempt++)); do
-    clients=$(desktops) || return
+  deadline=$(( SECONDS + 30 ))
+  while (( SECONDS < deadline )); do
+    clients=$(desktop_processes | desktops) || return
     if [[ "$(jq 'length' <<<"$clients")" == 1 ]] && desktop_current "$(jq -r '.[0].pid' <<<"$clients")" "$target"; then return; fi
-    sleep 1 || return
+    sleep 0.2 || return
   done
   fail "T3 Code desktop did not start. See $state/desktop.log."
 }
@@ -199,6 +200,7 @@ retained_processes() {
 }
 stop_desktops() {
   local original=$1 current remaining pid attempt
+  [[ "$original" != '[]' ]] || return 0
   print -u2 -- 'T3 Code: closing desktop clients...'
   current=$(retained_processes "$original") || return
   # Main clients shut down their workers before any survivors are forced closed.
@@ -314,7 +316,7 @@ activate() {
   if [[ -z "$target" ]]; then fail 'No T3 Code release is available for this operation.'; return; fi
   if is_blocked "$target"; then fail 'This T3 Code generation failed or was rolled back. Stage a different release before activating it.'; return; fi
   processes=$(desktop_processes) || return
-  clients=$(desktops) || return
+  clients=$(desktops <<<"$processes") || return
   if [[ "$processes" != '[]' ]]; then
     if [[ "$(jq 'length' <<<"$clients")" != 1 ]]; then clients_current=false
     elif ! desktop_current "$(jq -r '.[0].pid' <<<"$clients")" "$target"; then clients_current=false; fi

@@ -8,7 +8,7 @@ bootstrap=false
 checkout=''
 while (( $# )); do
   case "$1" in
-    --help|-h) print -- "Usage: update-t3code [--restart] [--bootstrap] [--background] [--flake CHECKOUT]"; exit 0 ;;
+    --help|-h) print -- "Usage: update-t3code [--restart] [--bootstrap] [--background] [--flake CHECKOUT [--resolve-only | --skip-resolve]]"; exit 0 ;;
     --resolve-only|--skip-resolve)
       [[ "$release_mode" == update ]] || exit 2
       release_mode=$1 ;;
