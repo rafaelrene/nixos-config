@@ -28,28 +28,92 @@ wait_updates() {
   update_labels=()
 }
 
+agent_title() {
+  case "${1:t}" in
+    update-agy) print 'Antigravity' ;;
+    update-claude) print 'Claude Code' ;;
+    update-codex) print 'Codex' ;;
+    *) print -r -- "${1:t}" ;;
+  esac
+}
+
+# Hand the failed steps to the caller without scraping logs or exposing command output.
+report_failures() {
+  if [[ -n ${NS_FAILURE_FILE-} ]]; then
+    print -r -- "${(j:, :)failures}" >"$NS_FAILURE_FILE"
+  fi
+}
+
+collect_failure() {
+  local detail=''
+  if [[ -s ${NS_FAILURE_FILE-} ]]; then
+    detail=$(<"$NS_FAILURE_FILE")
+    : >"$NS_FAILURE_FILE"
+  fi
+  failures+=("${detail:-$1}")
+}
+
 if [[ ${1-} == --functions ]]; then return; fi
+
+notify_update() {
+  [[ ${NIX_UPDATE_NOTIFY:-true} == true ]] || return 0
+  "$update_notify" "$update_title" "$1" "$2" || {
+    print -u2 -- "WARNING: $update_title could not deliver its $1 notification."
+    return 1
+  }
+}
+
+interrupt_update() {
+  trap '' INT TERM HUP
+  notify_update error "Update interrupted. Log: $log"
+  exit "$1"
+}
 
 # Run the command in a child so tee preserves its full output and exit status.
 setopt NO_UNSET PIPE_FAIL
 if [[ ${1-} != --run ]]; then
+  summary=false
+  if [[ $1 == --summary ]]; then summary=true; shift; fi
+  update_title=$1
   log=$2
+  update_notify=$3
   umask 077
   if ! mkdir -p -- "${log:h}"; then
     print -u2 -- "ERROR: $1 could not create its log directory: ${log:h}"
-    "$3" "$1" error "Cannot create the update log: $log" || true
+    notify_update error "Cannot create the update log: $log"
     exit 1
   fi
-  zsh -f "$0" --run "$@" 2>&1 | tee -a -- "$log"
+  report=''
+  if $summary; then
+    if ! report=$(mktemp -d); then
+      notify_update error 'Cannot create the update report.'
+      exit 1
+    fi
+    trap 'rm -rf -- "$report"' EXIT
+    trap 'interrupt_update 130' INT
+    trap 'interrupt_update 143' TERM
+    trap 'interrupt_update 129' HUP
+  fi
+  zsh -f "$0" --run "$report" "$@" 2>&1 | tee -a -- "$log"
   results=("${pipestatus[@]}")
   if (( results[2] != 0 )); then
     print -u2 -- "ERROR: $1 could not save its output to $log"
-    "$3" "$1" error "Cannot save update output: $log" || true
+    notify_update error "Cannot save update output: $log"
     exit 1
+  fi
+  if $summary; then
+    if (( results[1] != 0 )); then
+      message="Update stopped (exit $results[1])."
+      if [[ -s $report/result ]]; then message=$(<"$report/result"); fi
+      notify_update error "$message"
+    elif [[ -s $report/result ]]; then
+      notify_update success 'Succeeded.'
+    fi
   fi
   exit "$results[1]"
 fi
-shift
+update_report=$2
+shift 2
 update_title=$1
 update_log=$2
 update_notify=$3
@@ -60,14 +124,12 @@ update_success=''
 update_failure=''
 update_failure_marker=''
 update_background=false
-update_notifications=${NIX_UPDATE_NOTIFY:-true}
 
 TRAPEXIT() {
-  local result=$? outcome=success message
+  local result=$? message
   # zsh also runs EXIT traps in command substitutions; keep their stdout intact.
   (( ZSH_SUBSHELL == 0 )) || return "$result"
   if (( result != 0 )); then
-    outcome=error
     message=${update_failure:-"Step failed: $update_phase (exit $result)."}
     print -u2 -- "ERROR: $update_title: $message"
     print -u2 -- "Log: $update_log"
@@ -78,17 +140,17 @@ TRAPEXIT() {
       rm -f -- "$update_failure_marker"
     fi
   fi
-  if [[ "$outcome" == error && "$update_background" == true &&
-    -n "$update_failure_marker" && -e "$update_failure_marker" ]]; then
-    return "$result"
-  fi
-  if [[ "$update_notifications" == true && ( "$outcome" == error || -n "$update_success" ) ]]; then
-    if "$update_notify" "$update_title" "$outcome" "$message Log: $update_log"; then
-      if [[ "$outcome" == error && "$update_background" == true && -n "$update_failure_marker" ]]; then
-        touch -- "$update_failure_marker"
-      fi
-    else
-      print -u2 -- "WARNING: $update_title could not deliver its $outcome notification."
+  if [[ -n "$update_report" ]]; then
+    if (( result != 0 )) || [[ -n "$update_success" ]]; then
+      print -r -- "$message" >"$update_report/result"
+    fi
+  elif (( result != 0 )) && [[ ${NIX_UPDATE_NOTIFY:-true} == true ]]; then
+    if [[ "$update_background" == true && -e "$update_failure_marker" ]]; then
+      return "$result"
+    fi
+    if notify_update error "$message Log: $update_log" &&
+      [[ "$update_background" == true && -n "$update_failure_marker" ]]; then
+      touch -- "$update_failure_marker"
     fi
   fi
   return "$result"

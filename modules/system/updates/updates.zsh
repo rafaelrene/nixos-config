@@ -85,10 +85,11 @@ if [[ -n "$guidance_pid" ]] && ! wait "$guidance_pid"; then
   failures+=('Modern Web Guidance')
 fi
 if [[ -n "$t3_pid" ]] && ! wait "$t3_pid"; then
-  failures+=('T3 Code')
+  failures+=('resolving the T3 Code nightly')
   t3_updater=''
 fi
 if (( required_failures )); then
+  report_failures
   update_failure="Input refresh failed: ${(j:, :)failures}."
   exit 2
 fi
@@ -120,16 +121,17 @@ stage_release() {
   fi
   for agent_updater in "${agent_updaters[@]}"; do
     [[ -n "$agent_updater" ]] || continue
-    stage_release "staging ${agent_updater:t}" "$agent_updater" --stage
+    stage_release "staging $(agent_title "$agent_updater")" "$agent_updater" --stage
   done
   if [[ -n "$t3_updater" ]]; then
-    stage_release 'staging the official T3 nightly' "$t3_updater" --skip-resolve
+    stage_release 'staging T3 Code' "$t3_updater" --skip-resolve
   fi
   wait_updates
 } always {
   rm -rf -- "$staging"
 }
 if (( ${#failures} )); then
+  report_failures
   update_failure="Inputs refreshed. Failed: ${(j:, :)failures}. Other independent stages were attempted."
   exit 10
 fi

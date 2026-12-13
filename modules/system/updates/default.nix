@@ -114,7 +114,7 @@ let
           jq
         ];
         text = ''
-          exec ${runtimes.zsh} -f ${./report.zsh} \
+          exec ${runtimes.zsh} -f ${./report.zsh} --summary \
             'Nix system update' ${lib.escapeShellArg "${state}/ns.log"} ${lib.getExe notify} \
             ${./switch.zsh} ${settings} "$@"
         '';
