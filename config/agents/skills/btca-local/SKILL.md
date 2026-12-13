@@ -1,80 +1,19 @@
 ---
 name: btca-local
-description: Invoke this skill when the user says "use btca"
+description: Use when looking up how an external library, framework, or tool works from its source repository, or when the user says "use btca".
 ---
 
 # BTCA Local
 
-BTCA Local, aka "The Better Context App Local" is a simple app defined as a skill file. The purpose of this app is to search git repos cloned onto this machine.
+Inspect upstream source code locally instead of guessing library or tool
+behavior.
 
-## the BTCA Search Workflow
-
-<guidelines>
-    <guideline>
-        if the user includes a direct like to a github repo, always load and reference that
-    </guideline>
-    <guideline>
-        if the user doesn't include any specific links/repos they want you to use, do your best to guess based on the context provided
-    </guideline>
-    <guideline>
-        always include links/citations in your answers explaining what you found
-    </guideline>
-    <guideline>
-        include very clear and complete code snippets. don't leave out stuff like imports, that's important context
-    </guideline>
-    <guideline>
-        when answering use lots of bulleted/numbered lists to keep things readable and clear
-    </guideline>
-</guidelines>
-
-<workflow>
-    <step name="work dir setup">
-        use ~/.local/share/btca-sandbox as the place where you clone/search repos
-    </step>
-    <step name="load">
-        if the repo(s) are already in the work dir ~/.local/share/btca-sandbox update them, otherwise clone them. clone the main branch by default, unless the user asks for something else
-        Before updating an existing clone, run `touch <repo>/.git/btca-last-used`. Touch this marker again after cloning and after finishing research in that repository.
-        Daily `btca-clean` removes clean clones unused for at least 24 hours. Clones with local changes or commits absent from remote branches are kept.
-    </step>
-    <step name="search">
-        search the repo for the information you need. make sure to follow the guidelines
-    </step>
-<workflow>
-
-<end_goal>
-a clear, concise answer to the question with code examples
-</end_goal>
-
-## Startup Cases
-
-This skill can be invoked in a couple different ways, and your behavior should reflect that:
-
-### user invoked without extra context/question
-
-this is the "app startup" state, almost as if a terminal app was booted up.
-
-Your job is to search the working directory ~/.local/share/btca-sandbox at the top level, just to get a list of all the repos that have been previously cloned
-
-Then you should simply output the following markdown (filling in the existing repos):
-
-```md
-# BTCA Local
-
-_use your coding agent to search any git repo locally_
-
-Previously searched:
-
-- repo 1
-- ...
-
-Give me a question and the link to a git repo to get started!
-(we can also clean out or pre-load some resources to this list...)
-```
-
-### you invoked because of user's prompt
-
-in this case, your job is to answer/execute the users prompt faithfully, just while also using the btca search workflow when needed to better execute your task
-
-### user invoked while also giving a prompt/questions
-
-this one's simple, simply answer the users prompt with the btca search workflow
+- Store reference clones in `~/.local/share/btca-sandbox`.
+- If the repository is already cloned, update it; otherwise clone it (default
+  branch unless a specific tag, branch, or commit is needed). When inspecting a
+  pinned dependency, check the matching tag or commit.
+- Run `touch <repo>/.git/btca-last-used` before updating an existing clone,
+  after cloning, and after finishing research. Daily `btca-clean` deletes clean
+  clones untouched for 24 hours and preserves clones with local changes or
+  unpushed commits.
+- Cite the exact repository files and lines you verified.
