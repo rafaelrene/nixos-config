@@ -329,20 +329,22 @@ def migrate_dock(app, record):
                 check=True,
             )
             changed = True
-    subprocess.run(
-        [
-            "/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister",
-            "-f",
-            str(app),
-        ],
-        check=True,
-    )
+    if refresh or changed:
+        subprocess.run(
+            [
+                "/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister",
+                "-f",
+                str(app),
+            ],
+            check=True,
+        )
     if changed:
         subprocess.run(
             ["/usr/bin/killall", "-u", pwd.getpwuid(os.getuid()).pw_name, "Dock"],
             check=False,
         )
-    record.write_text(installed)
+    if refresh:
+        record.write_text(installed)
 
 
 def main():

@@ -1,15 +1,7 @@
 setopt ERR_EXIT NO_UNSET PIPE_FAIL
 
-settings_file=$1
+source "$1"
 shift
-settings=$(cat "$settings_file")
-profile=$(jq -er '.profile' <<<"$settings")
-staged=$(jq -er '.staged' <<<"$settings")
-flake=$(jq -er '.flake' <<<"$settings")
-build_source=$(jq -er '.source' <<<"$settings")
-output=$(jq -er '.output' <<<"$settings")
-darwin=$(jq -r '.darwin | tostring' <<<"$settings")
-command_name=$(jq -er '.commandName' <<<"$settings")
 stage=false
 activate_only=false
 checkout=''
@@ -47,10 +39,11 @@ activate() {
       print -- 'No staged release; the existing release remains active.'
       return
     fi
-    generation=$(jq -er '.initial // empty' <<<"$settings") || {
+    generation=$initial
+    if [[ -z "$generation" ]]; then
       print -u2 -- 'No staged or active release is available.'
       return 1
-    }
+    fi
   fi
   if [[ "$generation" == "$old" ]]; then
     update_step 'checking installed agent executables' install_executables "$generation" || return
@@ -72,20 +65,24 @@ if [[ "$activate_only" == true ]]; then
   exit
 fi
 if [[ "$darwin" == true && "$stage" == true && ! -e "$profile" && -z "$checkout" ]]; then
-  initial=$(jq -er '.initial' <<<"$settings") || exit $?
+  [[ -n "$initial" ]] || exit 1
   activate "$initial" || exit $?
 fi
 
 build_options=(--no-write-lock-file --no-accept-flake-config)
+# Pinned builds may share the cache. A scheduled refresh needs exclusive access.
+exec 8>"${profile:h}/coding-agent-update.lock"
 if [[ -n "$checkout" ]]; then
+  flock -s 8
   build_source=$checkout
 else
+  flock 8
   # Scheduled checks refresh only this maintained input, using installed recipes.
   build_options+=(--refresh --override-input llm-agents "$flake")
 fi
 mkdir -p "${staged:h}"
 previous=$(readlink -e "$staged" 2>/dev/null) || previous=''
-update_step 'building and staging coding agents' nix build --print-build-logs --no-link --profile "$staged" "${build_options[@]}" "$build_source#$output" || exit $?
+update_step 'building and staging coding agents' "$github_auth" nix build --print-build-logs --no-link --profile "$staged" "${build_options[@]}" "$build_source#$output" || exit $?
 nix-env --profile "$staged" --delete-generations old || print -u2 -- 'Staged profile pruning failed; daily garbage collection will retry.'
 print -- 'Release staged.'
 if [[ "$(readlink -e "$staged")" != "$previous" ]]; then

@@ -37,6 +37,29 @@ update_step() {
   "$@"
 }
 
+update_pids=()
+update_labels=()
+start_update() {
+  local label=$1
+  shift
+  print -- "$update_title: $label..."
+  "$@" &
+  update_pids+=($!)
+  update_labels+=("$label")
+}
+
+# Reap every job before the next phase can read the checkout or switch profiles.
+wait_updates() {
+  local index
+  for ((index = 1; index <= ${#update_pids}; index++)); do
+    if ! wait "${update_pids[index]}"; then
+      failures+=("${update_labels[index]}")
+    fi
+  done
+  update_pids=()
+  update_labels=()
+}
+
 TRAPEXIT() {
   local result=$? outcome=success message
   # zsh also runs EXIT traps in command substitutions; keep their stdout intact.

@@ -33,32 +33,49 @@ update_modern_web_guidance() {
   return 1
 }
 
-update_step 'refreshing Node.js checksums' update_nodejs_checksums || exit 2
-# Only exit 10 permits a system switch after independent staging failures.
-update_step 'refreshing flake inputs' nix flake update --refresh --flake "$checkout" || exit 2
-# Keep the upstream skill editable alongside the other live agent settings.
 failures=()
+update_phase='refreshing inputs'
+t3_updater=$(jq -r '.t3.stage // empty' <<<"$targets")
+start_update 'refreshing Node.js checksums' update_nodejs_checksums
+start_update 'refreshing flake inputs' nix flake update --refresh --flake "$checkout"
+guidance_pid=''
+t3_pid=''
+if [[ -f "$checkout/modules/applications/modern-web-guidance/release.json" ]]; then
+  update_step 'refreshing Modern Web Guidance' update_modern_web_guidance &
+  guidance_pid=$!
+fi
+if [[ -n "$t3_updater" ]]; then
+  update_step 'resolving the official T3 nightly' "$t3_updater" --resolve-only --flake "$checkout" &
+  t3_pid=$!
+fi
+wait_updates
+required_failures=${#failures}
+if [[ -n "$guidance_pid" ]] && ! wait "$guidance_pid"; then
+  failures+=('Modern Web Guidance')
+fi
+if [[ -n "$t3_pid" ]] && ! wait "$t3_pid"; then
+  failures+=('T3 Code')
+  t3_updater=''
+fi
+if (( required_failures )); then
+  update_failure="Input refresh failed: ${(j:, :)failures}."
+  exit 2
+fi
+
+# Finish checkout writes using the new lock before any of the builds evaluate it.
 if ! update_step 'syncing the frontend-design skill' zsh -f "$skill_updater" "$checkout"; then
   failures+=('frontend-design skill')
 fi
-if [[ -f "$checkout/modules/applications/modern-web-guidance/release.json" ]] \
-  && ! update_step 'refreshing Modern Web Guidance' update_modern_web_guidance; then
-  failures+=('Modern Web Guidance')
-fi
-
+update_phase='staging application releases'
 agent_updaters=("${(@f)$(jq -r '.agents[]' <<<"$targets")}")
 for agent_updater in "${agent_updaters[@]}"; do
   [[ -n "$agent_updater" ]] || continue
-  if ! update_step "staging ${agent_updater:t}" "$agent_updater" --stage --flake "$checkout"; then
-    failures+=("${agent_updater:t}")
-  fi
+  start_update "staging ${agent_updater:t}" "$agent_updater" --stage --flake "$checkout"
 done
-t3_updater=$(jq -r '.t3.stage // empty' <<<"$targets")
 if [[ -n "$t3_updater" ]]; then
-  if ! update_step 'staging the official T3 nightly' "$t3_updater" --flake "$checkout"; then
-    failures+=('T3 Code')
-  fi
+  start_update 'staging the official T3 nightly' "$t3_updater" --skip-resolve --flake "$checkout"
 fi
+wait_updates
 if (( ${#failures} )); then
   update_failure="Inputs refreshed. Failed: ${(j:, :)failures}. Other independent stages were attempted."
   exit 10

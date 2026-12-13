@@ -48,14 +48,14 @@ let
             ${./updates.zsh} ${lib.escapeShellArg config.workstation.checkout} ${./update-frontend-design.sh} ${stageSettings} "$@"
         '';
       };
-      settings = pkgs.writeText "nix-switch.json" (
-        builtins.toJSON {
+      settings = pkgs.writeText "nix-switch.zsh" (
+        lib.toShellVars {
           checkout = config.workstation.checkout;
           hostname = config.networking.hostName;
           rebuild = if pkgs.stdenv.hostPlatform.isDarwin then "darwin-rebuild" else "nixos-rebuild";
-          githubAuth = lib.getExe githubAuth;
-          packageUpdater = lib.getExe updater;
-          targetsFile = "/etc/nix-update-targets.json";
+          github_auth = lib.getExe githubAuth;
+          package_updater = lib.getExe updater;
+          targets_file = "/etc/nix-update-targets.json";
         }
       );
       switch = features.shell.application {

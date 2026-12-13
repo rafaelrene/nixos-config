@@ -1,13 +1,7 @@
 setopt ERR_EXIT NO_UNSET PIPE_FAIL
 
-settings=$(cat "$1")
+source "$1"
 shift
-checkout=$(jq -er '.checkout' <<<"$settings")
-hostname=$(jq -er '.hostname' <<<"$settings")
-rebuild=$(jq -er '.rebuild' <<<"$settings")
-github_auth=$(jq -er '.githubAuth' <<<"$settings")
-package_updater=$(jq -er '.packageUpdater' <<<"$settings")
-targets_file=$(jq -er '.targetsFile' <<<"$settings")
 upgrade=false
 checkout_supplied=false
 positional=false
@@ -61,18 +55,16 @@ update_step 'building and switching the system' "$github_auth" sudo --preserve-e
 update_phase='reading the applied update commands'
 targets=$(cat "$targets_file")
 agent_updaters=("${(@f)$(jq -r '.agents[]' <<<"$targets")}")
+t3_activator=$(jq -r '.t3.activate // empty' <<<"$targets")
+update_phase='activating staged applications'
 for agent_updater in "${agent_updaters[@]}"; do
   [[ -n "$agent_updater" ]] || continue
-  if ! update_step "activating ${agent_updater:t}" "$agent_updater" --activate; then
-    failures+=("${agent_updater:t} activation")
-  fi
+  start_update "activating ${agent_updater:t}" "$agent_updater" --activate
 done
-t3_activator=$(jq -r '.t3.activate // empty' <<<"$targets")
 if [[ -n "$t3_activator" ]]; then
-  if ! update_step 'activating T3 Code' "$t3_activator"; then
-    failures+=('T3 activation')
-  fi
+  start_update 'activating T3 Code' "$t3_activator"
 fi
+wait_updates
 if (( ${#failures} )); then
   update_failure="System applied. Failed steps: ${(j:, :)failures}. Each updater reports its own result above."
   exit 1
