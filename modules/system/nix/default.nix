@@ -132,6 +132,10 @@ in
       in
       {
         imports = [ shared ];
+        # nix-darwin compares both files on every switch and reloads the daemon if either is missing.
+        environment.etc."nix/machines" = lib.mkIf (config.nix.enable && config.nix.buildMachines == [ ]) {
+          text = lib.mkDefault "";
+        };
         nix = {
           settings.trusted-users = [ "root" ];
           optimise.interval = {
