@@ -27,15 +27,73 @@ in
           ${pkgs.bash}/bin/bash -n "$out/bin/darwin-rebuild"
         '';
       });
+      user = lib.escapeShellArg config.system.primaryUser;
+      asUser = ''launchctl asuser "$(id -u -- ${user})" sudo --user=${user} --'';
+      defaults = config.system.activationScripts.userDefaults.text;
+      # Keep the upstream domain mappings and shell quoting, including multiline plists.
+      batchedDefaults =
+        let
+          commands =
+            lib.replaceStrings
+              [
+                "${asUser} defaults write "
+                ''echo >&2 "restarting Dock..."''
+                "killall -qu ${user} Dock || true"
+              ]
+              [
+                ''printf '%s\0' ''
+                ""
+                ""
+              ]
+              defaults;
+        in
+        if defaults == "" || lib.hasInfix "defaults write " commands then
+          defaults
+        else
+          ''
+            (
+              ${commands}
+            ) | ${asUser} ${runtimes.python3} ${./apply-defaults.py} ${user}
+          '';
+      buildUsers = lib.genAttrs config.users.knownUsers (
+        name:
+        if config.users.users ? ${name} then
+          let
+            account = config.users.users.${name};
+          in
+          [
+            account.uid
+            account.gid
+            account.description
+          ]
+        else
+          null
+      );
+      onlyBuildUsers =
+        config.users.knownUsers != [ ]
+        && lib.all (
+          name:
+          builtins.match "_?nixbld[0-9]+" name != null
+          && (
+            !(config.users.users ? ${name})
+            || (config.users.users.${name}.shell == null && config.users.users.${name}.name == name)
+          )
+        ) config.users.knownUsers;
+      userManifest = pkgs.writeText "nix-build-users.json" (builtins.toJSON buildUsers);
       activation =
         let
+          withDefaults =
+            if defaults == "" then
+              config.system.activationScripts.script.text
+            else
+              lib.replaceStrings [ defaults ] [ batchedDefaults ] config.system.activationScripts.script.text;
           # Permission failures must preserve existing macOS privacy approvals.
           filtered = lib.concatStringsSep "\n" (
             lib.filter (
               line:
               builtins.match "[[:space:]]*(/usr/bin/)?tccutil reset .*" line == null
               && !(lib.hasInfix "# and we can reset it to ensure the user gets another prompt" line)
-            ) (lib.splitString "\n" config.system.activationScripts.script.text)
+            ) (lib.splitString "\n" withDefaults)
           );
           # Retain nix-darwin's copy flags and stale-app pruning for every cache miss.
           appCopy = ''/bin/rsync "''${rsyncFlags[@]}"'';
@@ -65,6 +123,35 @@ in
     {
       environment.systemPackages = [ rebuild ];
       system = {
+        activationScripts = {
+          users.text = lib.mkIf onlyBuildUsers (
+            lib.mkMerge [
+              (lib.mkOrder 400 ''
+                if ! /usr/bin/python3 ${./check-build-users.py} ${userManifest}; then
+              '')
+              (lib.mkOrder 1600 "fi")
+            ]
+          );
+          time.text = lib.mkIf (config.time.timeZone != null) (
+            lib.mkMerge [
+              (lib.mkBefore ''
+                if [[ $(readlink /etc/localtime || true) != */zoneinfo/${lib.escapeShellArg config.time.timeZone} ]]; then
+              '')
+              (lib.mkAfter "fi")
+            ]
+          );
+          networking.text = lib.mkMerge [
+            (lib.mkBefore ''
+              scutil() {
+                if [[ $1 == --set && $(/usr/sbin/scutil --get "$2" 2>/dev/null || true) == "$3" ]]; then
+                  return 0
+                fi
+                /usr/sbin/scutil "$@"
+              }
+            '')
+            (lib.mkAfter "unset -f scutil")
+          ];
+        };
         tools.darwin-rebuild.enable = false;
         build.darwin-rebuild = lib.mkForce rebuild;
         # Apple's shell bootstraps the first installation, then hands activation

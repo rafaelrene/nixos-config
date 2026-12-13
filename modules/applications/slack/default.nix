@@ -17,8 +17,11 @@
       # macOS regenerates; register the policy in Directory Services instead.
       # https://slack.com/help/articles/11906214948755-Manage-desktop-app-configurations
       system.activationScripts.postActivation.text = lib.mkAfter ''
-        /usr/bin/dscl . -mcxset ${lib.escapeShellArg "/Users/${config.system.primaryUser}"} com.tinyspeck.slackmacgap AutoUpdate always -bool false || exit 1
-        /usr/bin/mcxrefresh -n ${lib.escapeShellArg config.system.primaryUser} || exit 1
+        if [[ "$(/usr/bin/dscl . -mcxread ${lib.escapeShellArg "/Users/${config.system.primaryUser}"} \
+          com.tinyspeck.slackmacgap AutoUpdate 2>/dev/null || true)" != $'State: always\nValue: 0' ]]; then
+          /usr/bin/dscl . -mcxset ${lib.escapeShellArg "/Users/${config.system.primaryUser}"} com.tinyspeck.slackmacgap AutoUpdate always -bool false || exit 1
+          /usr/bin/mcxrefresh -n ${lib.escapeShellArg config.system.primaryUser} || exit 1
+        fi
         /usr/bin/sudo -H -u ${lib.escapeShellArg config.system.primaryUser} -- /usr/bin/osascript -l JavaScript <<'JXA' || exit 1
         ObjC.import('CoreFoundation');
         const domain = $('com.tinyspeck.slackmacgap');

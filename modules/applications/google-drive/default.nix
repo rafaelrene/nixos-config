@@ -75,15 +75,18 @@ in
         defaults.text = lib.mkIf ((config.workstation.desktop.sessionPolicy or null) == "unattended") (
           lib.mkAfter ''
             # Override the in-app login setting before the Nix agent starts Drive.
-            /usr/bin/dscl . -mcxset ${lib.escapeShellArg "/Users/${config.system.primaryUser}"} \
-              com.google.drivefs.settings AutoStartOnLogin always -bool false
-            /usr/bin/mcxrefresh -n ${lib.escapeShellArg config.system.primaryUser}
+            if [[ "$(/usr/bin/dscl . -mcxread ${lib.escapeShellArg "/Users/${config.system.primaryUser}"} \
+              com.google.drivefs.settings AutoStartOnLogin 2>/dev/null || true)" != $'State: always\nValue: 0' ]]; then
+              /usr/bin/dscl . -mcxset ${lib.escapeShellArg "/Users/${config.system.primaryUser}"} \
+                com.google.drivefs.settings AutoStartOnLogin always -bool false
+              /usr/bin/mcxrefresh -n ${lib.escapeShellArg config.system.primaryUser}
+            fi
           ''
         );
         # Apply the vendor helper mode before recording the installed bundle.
         applications.text = lib.mkOrder 1550 ''
           helper='/Applications/Nix Apps/Google Drive.app/Contents/MacOS/mount_helper'
-          if [[ "$(/usr/bin/stat -f '%u:%g:%Lp' "$helper")" != 0:0:4755 ]]; then
+          if [[ "$(/usr/bin/stat -f '%u:%g:%Mp%Lp' "$helper")" != 0:0:4755 ]]; then
             chown root:wheel "$helper"
             chmod 4755 "$helper"
           fi

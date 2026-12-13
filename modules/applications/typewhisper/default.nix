@@ -43,11 +43,11 @@ in
 
           echo 'Restarting TypeWhisper after its Nix package changed...' >&2
           /usr/bin/pkill -TERM -x -u "$typewhisper_uid" TypeWhisper
-          for ((typewhisper_wait = 0; typewhisper_wait < 30; typewhisper_wait++)); do
+          for ((typewhisper_wait = 0; typewhisper_wait < 150; typewhisper_wait++)); do
             if ! /usr/bin/pgrep -x -u "$typewhisper_uid" TypeWhisper >/dev/null; then
               break
             fi
-            /bin/sleep 1
+            /bin/sleep 0.2
           done
           if /usr/bin/pgrep -x -u "$typewhisper_uid" TypeWhisper >/dev/null; then
             echo 'TypeWhisper did not quit; reopen it manually to load the update.' >&2

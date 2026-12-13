@@ -57,11 +57,15 @@ in
           mkdir -p "$directory"
           settings="$directory/settings.json"
           if ! test -e "$settings"; then printf '{}\n' > "$settings"; fi
-          temporary=$(mktemp "$directory/settings.XXXXXX")
-          trap 'rm -f "$temporary"' EXIT
-          jq '.USE_PINNED_UPDATE_MANIFEST = true' "$settings" > "$temporary"
-          install -m644 ${discordManifest} "$directory/pinned_update.json"
-          mv "$temporary" "$settings"
+          if ! /usr/bin/cmp -s ${discordManifest} "$directory/pinned_update.json"; then
+            install -m644 ${discordManifest} "$directory/pinned_update.json"
+          fi
+          if ! jq -e '.USE_PINNED_UPDATE_MANIFEST == true' "$settings" >/dev/null 2>&1; then
+            temporary=$(mktemp "$directory/settings.XXXXXX")
+            trap 'rm -f "$temporary"' EXIT
+            jq '.USE_PINNED_UPDATE_MANIFEST = true' "$settings" > "$temporary"
+            mv "$temporary" "$settings"
+          fi
         '';
       };
     in

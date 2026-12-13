@@ -44,17 +44,39 @@
         };
         system.defaults.CustomSystemPreferences."com.apple.loginwindow".SleepDisabled = true;
         system.activationScripts = {
-          power.text = lib.mkAfter ''
-            /usr/bin/pmset -a sleep 0 disksleep 0 displaysleep ${
-              if config.power.sleep.display == "never" then "0" else toString config.power.sleep.display
-            }
-          '';
+          power.text =
+            let
+              minutes = value: if value == "never" then "0" else toString value;
+              sleep = minutes config.power.sleep.computer;
+              disk = minutes config.power.sleep.harddisk;
+              display = minutes config.power.sleep.display;
+              timersOnly = config.power.sleep.allowSleepByPowerButton == null;
+            in
+            lib.mkMerge [
+              (lib.mkIf timersOnly (
+                lib.mkOrder 1400 ''
+                  if ! /usr/bin/pmset -g custom | /usr/bin/awk '
+                    /:$/ { profiles++ }
+                    $1 == "sleep" && $2 == ${sleep} { computer++ }
+                    $1 == "disksleep" && $2 == ${disk} { disk++ }
+                    $1 == "displaysleep" && $2 == ${display} { display++ }
+                    END { exit !(profiles && computer == profiles && disk == profiles && display == profiles) }
+                  '; then
+                ''
+              ))
+              (lib.mkOrder 1600 ''
+                  /usr/bin/pmset -a sleep ${sleep} disksleep ${disk} displaysleep ${display}
+                ${lib.optionalString timersOnly "fi"}
+              '')
+            ];
           postActivation.text = lib.mkAfter ''
             restart_power_failure=$(/usr/sbin/systemsetup -getrestartpowerfailure)
-            if [[ "$restart_power_failure" != *"Not supported"* ]]; then
+            if [[ "$restart_power_failure" != *"Not supported"* && "$restart_power_failure" != *": On" ]]; then
               /usr/sbin/systemsetup -setrestartpowerfailure on
             fi
-            /usr/bin/pmset -a disablesleep 1
+            if ! /usr/bin/pmset -g | /usr/bin/grep -Eq '^[[:space:]]*SleepDisabled[[:space:]]+1$'; then
+              /usr/bin/pmset -a disablesleep 1
+            fi
           '';
         };
       };

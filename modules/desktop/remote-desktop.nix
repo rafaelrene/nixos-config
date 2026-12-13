@@ -33,11 +33,17 @@
             fi
           }
           trap restore_remote_desktop EXIT
-          kickstart=/System/Library/CoreServices/RemoteManagement/ARDAgent.app/Contents/Resources/kickstart
-          "$kickstart" -configure -allowAccessFor -specifiedUsers
-          "$kickstart" -configure -access -on -privs -ControlObserve -users ${lib.escapeShellArg config.system.primaryUser}
-          /usr/bin/install -d -m 0755 '/Library/Application Support/Apple/Remote Desktop'
-          printf enabled > '/Library/Application Support/Apple/Remote Desktop/RemoteManagement.launchd'
+          if [[ "$(/usr/bin/defaults read /Library/Preferences/com.apple.RemoteManagement ARD_AllLocalUsers 2>/dev/null || true)" != 0 ||
+            "$(/usr/bin/dscl . -read ${lib.escapeShellArg "/Users/${config.system.primaryUser}"} naprivs 2>/dev/null || true)" != "dsAttrTypeNative:naprivs: -2147483646" ]]; then
+            kickstart=/System/Library/CoreServices/RemoteManagement/ARDAgent.app/Contents/Resources/kickstart
+            "$kickstart" -configure -allowAccessFor -specifiedUsers
+            "$kickstart" -configure -access -on -privs -ControlObserve -users ${lib.escapeShellArg config.system.primaryUser}
+          fi
+          marker='/Library/Application Support/Apple/Remote Desktop/RemoteManagement.launchd'
+          if [[ $(/bin/cat "$marker" 2>/dev/null || true) != enabled ]]; then
+            /usr/bin/install -d -m 0755 "''${marker%/*}"
+            printf enabled > "$marker"
+          fi
           /bin/launchctl bootout system/com.apple.screensharing >/dev/null 2>&1 || true
           /bin/launchctl disable system/com.apple.screensharing
           /bin/launchctl enable system/org.nixos.remote-desktop

@@ -25,16 +25,20 @@ activation_label="org.nixos.switch-system.${activation_state##*.}"
 exec 3<"$activation_state/output"
 
 activation_plist="$activation_state/job.plist"
-/usr/bin/plutil -create xml1 "$activation_plist"
-/usr/bin/plutil -insert Label -string "$activation_label" "$activation_plist"
-/usr/bin/plutil -insert RunAtLoad -bool true "$activation_plist"
-/usr/bin/plutil -insert StandardOutPath -string "$activation_state/output" "$activation_plist"
-/usr/bin/plutil -insert StandardErrorPath -string "$activation_state/output" "$activation_plist"
-/usr/bin/plutil -insert ProgramArguments -xml '<array/>' "$activation_plist"
 activation_arguments=("$BASH" "$0" --run "$activation_state" "$activation_label" /bin/launchctl asuser "$activation_uid" "$@")
-for index in "${!activation_arguments[@]}"; do
-	/usr/bin/plutil -insert "ProgramArguments.$index" -string "${activation_arguments[$index]}" "$activation_plist"
-done
+/usr/bin/python3 - "$activation_label" "$activation_state/output" "${activation_arguments[@]}" >"$activation_plist" <<'PYTHON'
+import plistlib
+import sys
+
+label, output, *arguments = sys.argv[1:]
+plistlib.dump({
+    "Label": label,
+    "RunAtLoad": True,
+    "StandardOutPath": output,
+    "StandardErrorPath": output,
+    "ProgramArguments": arguments,
+}, sys.stdout.buffer)
+PYTHON
 
 if ! /bin/launchctl bootstrap system "$activation_plist"; then
 	/bin/rm -rf "$activation_state"
@@ -50,7 +54,7 @@ while [[ ! -f "$activation_state/result" ]]; do
 	if [[ "$activation_job" != *$'\n\tpid = '* && "$activation_job" == *$'\n\tlast exit code = '[0-9]* ]]; then
 		break
 	fi
-	/bin/sleep 1
+	/bin/sleep 0.2
 done
 /bin/cat <&3
 
