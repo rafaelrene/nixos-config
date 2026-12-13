@@ -767,7 +767,10 @@ class Installer:
             and previous
             and previous.get("identity") == self.sha1
             and previous.get("stat") == metadata_key(current)
-            and (not alias or os.readlink(destination) == alias)
+            and (
+                not alias
+                or (stat.S_ISLNK(current.st_mode) and os.readlink(destination) == alias)
+            )
         )
         if (
             unchanged

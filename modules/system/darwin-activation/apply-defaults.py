@@ -16,7 +16,7 @@ def preferences(domain):
 
 def main():
     fields = sys.stdin.buffer.read().split(b"\0")
-    if fields.pop() or len(fields) % 3:
+    if fields.pop() or not fields or len(fields) % 3:
         sys.exit("Incomplete user defaults")
     desired = {}
     for index in range(0, len(fields), 3):
