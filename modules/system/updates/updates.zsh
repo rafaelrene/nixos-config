@@ -68,15 +68,15 @@ failures=()
 update_phase='refreshing inputs'
 t3_updater=$(jq -r '.t3.stage // empty' <<<"$targets")
 start_update 'refreshing Node.js checksums' update_nodejs_checksums
-start_update 'refreshing flake inputs' refresh_inputs
+start_update 'refreshing Flake inputs' refresh_inputs
 guidance_pid=''
 t3_pid=''
 if [[ -f "$checkout/modules/applications/modern-web-guidance/release.json" ]]; then
-  update_step 'refreshing Modern Web Guidance' update_modern_web_guidance &
+  update_job 'refreshing Modern Web Guidance' update_modern_web_guidance &
   guidance_pid=$!
 fi
 if [[ -n "$t3_updater" ]]; then
-  update_step 'resolving the official T3 nightly' "$t3_updater" --resolve-only --flake "$checkout" &
+  update_job 'resolving T3 nightly' "$t3_updater" --resolve-only --flake "$checkout" &
   t3_pid=$!
 fi
 wait_updates
@@ -95,10 +95,11 @@ if (( required_failures )); then
 fi
 
 # Finish checkout writes using the new lock before any of the builds evaluate it.
-if ! update_step 'syncing the frontend-design skill' zsh -f "$skill_updater" "$checkout"; then
+if ! update_job 'syncing frontend-design' zsh -f "$skill_updater" "$checkout"; then
   failures+=('frontend-design skill')
 fi
 update_phase='staging application releases'
+progress phase stage 'Preparing builds'
 agent_updaters=("${(@f)$(jq -r '.agents[]' <<<"$targets")}")
 release_output=$(jq -r '.releases // empty' <<<"$targets")
 staging=$(mktemp -d)
@@ -107,13 +108,14 @@ stage_release() {
   shift
   if [[ -n "$releases" ]]; then
     start_update "$label" "$@" --flake "$checkout" --releases "$releases"
-  elif ! update_step "$label" "$@" --flake "$checkout"; then
+  elif ! update_job "$label" "$@" --flake "$checkout"; then
     failures+=("$label")
   fi
 }
 {
   # Let Nix parallelize builds in one evaluation. Retry separately on older checkouts or partial failures.
   releases=''
+  progress detail 'Building application releases'
   if [[ -n "$release_output" && ( -n "$t3_updater" || ( -z "$t3_pid" && -n "${agent_updaters[1]-}" ) ) ]] &&
     update_step 'building application releases' nix build --keep-going --no-write-lock-file --no-accept-flake-config \
       --out-link "$staging/releases" "$checkout#$release_output"; then

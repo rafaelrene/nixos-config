@@ -33,7 +33,7 @@ in
         # age hides its input on a separate PTY, invisible to the ns terminal.
         prompt = pkgs.writeShellScript "workstation-passphrase" ''
           ${lib.getExe notify} 'Nix system update' attention 'Enter the workstation passphrase in the terminal.' </dev/null || true
-          exec ${pkgs.util-linux}/bin/script "$@"
+          exec ${pkgs.util-linux}/bin/script "$@" >&0 2>&1
         '';
         provision = pkgs.writeShellApplication {
           name = "install-workstation-secrets";

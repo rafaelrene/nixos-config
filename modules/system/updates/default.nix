@@ -95,6 +95,8 @@ let
       };
       settings = pkgs.writeText "nix-switch.zsh" (
         lib.toShellVars {
+          inherit host;
+          has_xcode = lib.boolToString (build ? xcodeSetup);
           checkout = config.workstation.checkout;
           rebuild = lib.getExe rebuild;
           github_auth = lib.getExe githubAuth;
@@ -117,7 +119,7 @@ let
           if [[ ''${NIX_UPDATE_NOTIFY:-true} == true ]] && { true </dev/tty; } 2>/dev/null; then
             ${runtimes.python3} ${./watch-password.py} "$$" ${lib.getExe notify} </dev/tty &
           fi
-          exec ${runtimes.zsh} -f ${./report.zsh} --summary \
+          exec ${runtimes.zsh} -f ${./report.zsh} --summary ${runtimes.python3} ${./progress.py} \
             'Nix system update' ${lib.escapeShellArg "${state}/ns.log"} ${lib.getExe notify} \
             ${./switch.zsh} ${settings} "$@"
         '';

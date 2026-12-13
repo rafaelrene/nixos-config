@@ -1,3 +1,9 @@
+progress() {
+  if [[ -n ${NS_PROGRESS-} ]]; then
+    print -r -- "${(pj:\t:)@}" >>"$NS_PROGRESS" || true
+  fi
+}
+
 update_step() {
   update_phase=$1
   shift
@@ -5,15 +11,21 @@ update_step() {
   "$@"
 }
 
+# Report completion from the worker, even while the parent is waiting on a slower sibling.
+update_job() {
+  local name=${1#* } code=0
+  progress job "$name" "${1%% *}"
+  update_step "$@" || code=$?
+  progress job "$name" "$code"
+  return "$code"
+}
+
 update_pids=()
 update_labels=()
 start_update() {
-  local label=$1
-  shift
-  print -- "$update_title: $label..."
-  "$@" &
+  update_job "$@" &
   update_pids+=($!)
-  update_labels+=("$label")
+  update_labels+=("$1")
 }
 
 # Reap every job before the next phase can read the checkout or switch profiles.
@@ -65,6 +77,7 @@ notify_update() {
 
 interrupt_update() {
   trap '' INT TERM HUP
+  print -u2 -- $'\nUpdate interrupted.'
   notify_update error "Update interrupted. Log: $log"
   exit "$1"
 }
@@ -73,7 +86,11 @@ interrupt_update() {
 setopt NO_UNSET PIPE_FAIL
 if [[ ${1-} != --run ]]; then
   summary=false
-  if [[ $1 == --summary ]]; then summary=true; shift; fi
+  if [[ $1 == --summary ]]; then
+    summary=true
+    renderer=("$2" "$3")
+    shift 3
+  fi
   update_title=$1
   log=$2
   update_notify=$3
@@ -94,8 +111,16 @@ if [[ ${1-} != --run ]]; then
     trap 'interrupt_update 143' TERM
     trap 'interrupt_update 129' HUP
   fi
-  zsh -f "$0" --run "$report" "$@" 2>&1 | tee -a -- "$log"
-  results=("${pipestatus[@]}")
+  run=(zsh -f "$0" --run "$report" "$@")
+  if $summary && [[ -t 0 && -t 1 && ${TERM-} != dumb ]]; then
+    export NS_PROGRESS="$report/progress"
+    : >"$NS_PROGRESS"
+    "${run[@]}" 2>&1 | tee -a -- "$log" 2>"$report/log-error" | "${renderer[@]}" "$report" "$log"
+    results=("${pipestatus[@]}")
+  else
+    "${run[@]}" 2>&1 | tee -a -- "$log"
+    results=("${pipestatus[@]}")
+  fi
   if (( results[2] != 0 )); then
     print -u2 -- "ERROR: $1 could not save its output to $log"
     notify_update error "Cannot save update output: $log"
@@ -144,6 +169,7 @@ TRAPEXIT() {
     if (( result != 0 )) || [[ -n "$update_success" ]]; then
       print -r -- "$message" >"$update_report/result"
     fi
+    progress exit "$result"
   elif (( result != 0 )) && [[ ${NIX_UPDATE_NOTIFY:-true} == true ]]; then
     if [[ "$update_background" == true && -e "$update_failure_marker" ]]; then
       return "$result"

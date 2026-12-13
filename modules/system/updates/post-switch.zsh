@@ -15,8 +15,13 @@ if [[ -n "$t3_activator" ]]; then
 fi
 wait_updates
 xcode_setup=$(jq -r '.xcode // empty' <<<"$targets")
-if [[ -n "$xcode_setup" ]] && ! update_step 'configuring Xcode' "$xcode_setup"; then
-  collect_failure 'configuring Xcode'
+if [[ -n "$xcode_setup" ]]; then
+  progress phase xcode 'Checking Xcode'
+  if update_step 'configuring Xcode' "$xcode_setup"; then
+    progress done 'Metal verified'
+  else
+    collect_failure 'configuring Xcode'
+  fi
 fi
 if (( ${#failures} )); then
   report_failures
