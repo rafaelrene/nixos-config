@@ -12,7 +12,7 @@ violations.
 
 - Accept a PR, branch, commit range, or worktree (default: current changes,
   including relevant staged/unstaged/untracked files). Prefer T3 tools, then
-  authenticated `gh` or `bkt`.
+  the host CLI (`gh`, `bkt`/`acli`/`twg`, or `fj`).
 - Use [council](../council/SKILL.md) in read-only mode (reviewers do not edit
   or delegate) and review the diff yourself. Verify every delegate finding
   before reporting it.
@@ -24,6 +24,7 @@ violations.
   unresolved reviewer disagreements instead of averaging them away.
 - Leave code fixes and PR description edits to the author or calling workflow.
 - Report verdict (`APPROVED`, `CHANGES NEEDED`, or `UNRESOLVED`) with base/head,
-  findings ranked `P0`–`P3` (location, root cause, verification, minimal fix;
-  cite the rule for guide violations), checks run, coverage limits, and the
-  council score table.
+  findings ranked `P0`–`P3`, checks run, coverage limits, and the council score
+  table. Explain each finding simply ("explain like I'm 5") with clear
+  explanations, concrete examples, location, root cause, verification, minimal
+  fix (citing the rule for guide violations), and visualizations when helpful.

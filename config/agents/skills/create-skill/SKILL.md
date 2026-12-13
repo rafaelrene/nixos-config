@@ -30,6 +30,3 @@ checkout.
 - Never overwrite an existing skill directory without permission. Preview the
   proposed skill and get approval before creating files.
 - After writing, run the repo formatter and relevant lint/validation checks.
-  Don't commit, push, or activate without permission. Tell the user to run
-  `ns <checkout>` to distribute a new skill (edits to existing skills take
-  effect once agents reload).

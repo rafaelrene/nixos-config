@@ -9,8 +9,8 @@ disable-model-invocation: false
 Check whether a stale branch or PR still makes sense before updating it.
 
 - Inspect diff, PR context, remotes, target branch, and submodules (prefer T3
-  tools, then `gh`/`bkt`). Check newer target commits for replacements or
-  changed contracts.
+  tools, then `gh`, `bkt`/`acli`/`twg`, or `fj`). Check newer target commits
+  for replacements or changed contracts.
 - Choose `MODERNIZE` (still fits), `REWORK` (propose smallest rewrite; wait for
   approval), or `CLOSE` (explain why obsolete; recommend closing, don't close).
 - Commit or push only when authorized (including via `full-stop`). Resolve
