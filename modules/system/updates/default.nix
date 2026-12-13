@@ -28,6 +28,7 @@ let
       stageSettings = pkgs.writeText "nix-update-targets.json" (
         builtins.toJSON {
           agents = map lib.getExe (lib.attrValues agents);
+          xcode = if build ? xcodeSetup then lib.getExe build.xcodeSetup else null;
           releases = "${configuration}.config.system.build.updateReleases";
           t3 =
             if build ? t3codeUpdater then

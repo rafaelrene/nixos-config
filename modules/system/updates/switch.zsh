@@ -65,6 +65,10 @@ if [[ -n "$t3_activator" ]]; then
   start_update 'activating T3 Code' "$t3_activator"
 fi
 wait_updates
+xcode_setup=$(jq -r '.xcode // empty' <<<"$targets")
+if [[ -n "$xcode_setup" ]] && ! update_step 'configuring Xcode' "$xcode_setup"; then
+  failures+=('Xcode')
+fi
 if (( ${#failures} )); then
   update_failure="System applied. Failed steps: ${(j:, :)failures}. Each updater reports its own result above."
   exit 1
