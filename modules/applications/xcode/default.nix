@@ -17,10 +17,11 @@ in
       setup = features.shell.darwinApplication {
         inherit pkgs;
         name = "setup-xcode";
+        runtimeInputs = [ unstable.xcodes ];
         text = ''
           unset DEVELOPER_DIR SDKROOT TOOLCHAINS
           echo "Setting up Xcode ${version}..."
-          ${lib.getExe' unstable.xcodes "xcodes"} install ${version} --directory /Applications --update --select --no-superuser
+          xcodes install ${version} --directory /Applications --update --select --no-superuser
           if ! /usr/bin/xcodebuild -checkFirstLaunchStatus; then
             /usr/bin/sudo /usr/bin/xcodebuild -runFirstLaunch
           fi
