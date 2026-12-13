@@ -132,7 +132,8 @@ in
             # The original Nix installer also owns a separate root profile bundle.
             installerProfile=/nix/var/nix/profiles/per-user/root/profile
             if [ "$(/usr/bin/readlink /nix/var/nix/profiles/default)" = "$installerProfile" ] &&
-               [ -f "$installerProfile/manifest.nix" ]; then
+               [ -f "$installerProfile/manifest.nix" ] &&
+               ! /usr/bin/grep -Fq 'outPath = "${cacert}"' "$installerProfile/manifest.nix"; then
               installedPackages=$(${config.nix.package}/bin/nix-env --profile "$installerProfile" --query --out-path) || exit $?
               if ! printf '%s\n' "$installedPackages" | /usr/bin/awk '{print $NF}' | /usr/bin/grep -Fxq '${cacert}'; then
                 ${config.nix.package}/bin/nix-env --profile "$installerProfile" --install ${cacert} || exit $?

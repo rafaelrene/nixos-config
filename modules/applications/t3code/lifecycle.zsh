@@ -7,14 +7,10 @@ if [[ "$action" == --help || "$action" == -h ]]; then
   print -- 'Usage: t3-lifecycle <stage GENERATION | seed | request | request-rollback | activate | rollback | launch [ARGS...]>'
   exit 0
 fi
-settings=$(cat "$settings_file") || exit
-for key in state profile staged desktopApp desktopCommand spawn serviceCommand serviceFile healthUrl initial darwin processCommand serverConfiguration; do
-  value=$(jq -r --arg key "$key" '.[$key] // empty' <<<"$settings") || exit
-  typeset "$key=$value"
-done
-# jq's // also treats false as absent.
-settings_home=$(jq -er '.home' <<<"$settings") || exit
-darwin=$(jq -r '.darwin | tostring' <<<"$settings") || exit
+keys=(state profile staged desktopApp desktopCommand spawn serviceCommand serviceFile healthUrl initial darwin processCommand serverConfiguration home)
+for key in "${keys[@]}"; do
+  IFS= read -r -d '' "$key" || exit 1
+done < <(jq -j --args '. as $settings | $ARGS.positional[] | $settings[.] | (if . == null then "" else tostring end), "\u0000"' "${keys[@]}" < "$settings_file")
 failure=''
 fail() {
   failure=$1
@@ -79,7 +75,7 @@ desktop_processes() {
   names=$("$processCommand" -wwaxo pid=,ppid=,uid=,comm=) || return
   arguments=$("$processCommand" -wwaxo pid=,args=) || return
   jq -cn --arg names "$names" --arg arguments "$arguments" --argjson uid "$uid" \
-    --arg profile "$profile" --arg app "$desktopApp" --arg retained "$settings_home/Applications/.T3 Code.next.app" --argjson darwin "$darwin" '
+    --arg profile "$profile" --arg app "$desktopApp" --arg retained "$home/Applications/.T3 Code.next.app" --argjson darwin "$darwin" '
     ($arguments | split("\n") | map(try capture("^\\s*(?<pid>[0-9]+)\\s+(?<command>.*)$") catch empty)
       | map({key: .pid, value: .command}) | from_entries) as $commands |
     [$names | split("\n")[] | try capture("^\\s*(?<pid>[0-9]+)\\s+(?<ppid>[0-9]+)\\s+(?<uid>[0-9]+)\\s+(?<name>.*)$") catch empty |
@@ -93,7 +89,7 @@ desktop_processes() {
           (.command | startswith($retained + "/Contents/")))))]'
 }
 desktops() {
-  desktop_processes | jq '[.[] | select(.command | contains(" --type=") | not)] | . as $clients | [.[] | select(.ppid as $parent | $clients | any(.pid == $parent) | not)]'
+  jq '[.[] | select(.command | contains(" --type=") | not)] | . as $clients | [.[] | select(.ppid as $parent | $clients | any(.pid == $parent) | not)]'
 }
 desktop_current() {
   local pid=$1 target=$2 result version mapped
@@ -119,9 +115,12 @@ healthy() {
   local target=$1 running pid listener descriptor version executable configuration
   running=$(cat "$state/running.json" 2>/dev/null) || return 1
   pid=$(server_pid) || return 1
-  jq -e --arg generation "$target" --arg pid "$pid" '.generation == $generation and (.pid | tostring) == $pid' <<<"$running" >/dev/null || return 1
+  jq -e --arg pid "$pid" '(.pid | tostring) == $pid' <<<"$running" >/dev/null || return 1
   configuration=$(readlink -f "$serverConfiguration") || return 1
-  jq -e --arg configuration "$configuration" '.configuration == $configuration' <<<"$running" >/dev/null || return 1
+  if ! jq -e --arg generation "$target" --arg configuration "$configuration" \
+    '.generation == $generation and .configuration == $configuration' <<<"$running" >/dev/null; then
+    [[ "$darwin" == true ]] && "$desktopCommand" "$settings_file" same-server "$target" <<<"$running" || return 1
+  fi
   if [[ "$darwin" == true ]]; then
     executable=$("$processCommand" -p "$pid" -o comm=) || return 1
     [[ "$executable" == "${profile}-executables/bin/"* ]] || return 1
@@ -133,41 +132,41 @@ healthy() {
   jq -e --arg version "$version" '.serverVersion == $version' <<<"$descriptor" >/dev/null
 }
 wait_ready() {
-  local target=$1 attempt
-  for ((attempt = 1; attempt <= 30; attempt++)); do
+  local target=$1 deadline=$(( SECONDS + 30 ))
+  while (( SECONDS < deadline )); do
     if healthy "$target"; then return; fi
-    sleep 1 || return
+    sleep 0.2 || return
   done
   fail 'T3 Code did not become ready. The desktop stays closed; inspect the server logs before retrying t3-activate.'
 }
 wait_stopped() {
-  local service=$1 pid=$2 result code attempt
-  for ((attempt = 1; attempt <= 30; attempt++)); do
+  local service=$1 pid=$2 result code deadline=$(( SECONDS + 30 ))
+  while (( SECONDS < deadline )); do
     result=$("$serviceCommand" print "$service" 2>&1)
     code=$?
     if ((code == 113)) && { [[ -z "$pid" || "$pid" == 0 ]] || ! kill -0 "$pid" 2>/dev/null; }; then return; fi
     if ((code != 0 && code != 113)); then fail "Cannot inspect the stopping T3 Code service: $result"; return; fi
-    sleep 1 || return
+    sleep 0.2 || return
   done
   fail 'T3 Code did not stop. The active profile is unchanged; inspect the server logs before retrying t3-activate.'
 }
 request() {
-  local rollback=$1 name=t3code-restart service result pid exit_status attempt
+  local rollback=$1 name=t3code-restart service result pid exit_status deadline=$(( SECONDS + 240 ))
   [[ "$rollback" != true ]] || name=t3code-rollback
   print -- 'T3 Code: waiting for coordinated activation...'
   if [[ "$darwin" == true ]]; then
     service="gui/$(id -u)/org.nixos.$name"
     run "$serviceCommand" kickstart -p "$service" >/dev/null || return
-    for ((attempt = 1; attempt <= 240; attempt++)); do
+    while (( SECONDS < deadline )); do
       result=$("$serviceCommand" list "org.nixos.$name" 2>&1) || { fail "Cannot inspect T3 Code activation: $result"; return; }
       pid=$(print -r -- "$result" | jq -Rsr 'try capture("\"PID\" = (?<pid>[0-9]+);").pid catch ""') || return
       if [[ -z "$pid" ]]; then
         exit_status=$(print -r -- "$result" | jq -Rser 'capture("\"LastExitStatus\" = (?<code>-?[0-9]+);").code') || return
-        if [[ "$exit_status" != 0 ]]; then fail "T3 Code activation failed. See $settings_home/.local/state/nix-darwin/t3code-activation.log."; return; fi
+        if [[ "$exit_status" != 0 ]]; then fail "T3 Code activation failed. See $home/.local/state/nix-darwin/t3code-activation.log."; return; fi
         print -- 'T3 Code: activation completed.'
         return
       fi
-      sleep 1 || return
+      sleep 0.2 || return
     done
     fail 'T3 Code activation is still running after four minutes. Inspect the activation log.'
   else
@@ -176,7 +175,7 @@ request() {
   fi
 }
 launch() {
-  local target existing clients pid attempt
+  local target existing clients pid deadline
   target=$(active) || return
   if [[ "$darwin" == true ]]; then
     if [[ -z "$target" ]]; then fail 'No T3 Code release is installed.'; return; fi
@@ -185,16 +184,17 @@ launch() {
     fail "T3 Code's active server is not ready. Run t3-activate, then reopen the desktop."
     return
   fi
-  existing=$(desktops) || return
+  existing=$(desktop_processes | desktops) || return
   if (( $(jq 'length' <<<"$existing") > 1 )); then fail 'An outdated or duplicate T3 Code desktop is running. Run t3-activate to replace it.'; return; fi
   for pid in ${(f)"$(jq -r '.[].pid' <<<"$existing")"}; do
     if ! desktop_current "$pid" "$target"; then fail 'An outdated or duplicate T3 Code desktop is running. Run t3-activate to replace it.'; return; fi
   done
   run "$spawn" "$@" || return
-  for ((attempt = 1; attempt <= 30; attempt++)); do
-    clients=$(desktops) || return
+  deadline=$(( SECONDS + 30 ))
+  while (( SECONDS < deadline )); do
+    clients=$(desktop_processes | desktops) || return
     if [[ "$(jq 'length' <<<"$clients")" == 1 ]] && desktop_current "$(jq -r '.[0].pid' <<<"$clients")" "$target"; then return; fi
-    sleep 1 || return
+    sleep 0.2 || return
   done
   fail "T3 Code desktop did not start. See $state/desktop.log."
 }
@@ -203,6 +203,7 @@ retained_processes() {
 }
 stop_desktops() {
   local original=$1 current remaining pid attempt
+  [[ "$original" != '[]' ]] || return 0
   print -u2 -- 'T3 Code: closing desktop clients...'
   current=$(retained_processes "$original") || return
   # Main clients shut down their workers before any survivors are forced closed.
@@ -304,6 +305,12 @@ recover() {
   clear_journal || return
   print -- 'T3 Code: the previous release is running. Database files were left untouched.'
 }
+can_keep_running() {
+  local old=$1 target=$2 rollback=$3
+  [[ "$old" == "$target" ]] && return 0
+  [[ "$darwin" == true && "$rollback" == false && -n "$old" &&
+    "$old/share/darwin-identity/manifest.json" -ef "$target/share/darwin-identity/manifest.json" ]]
+}
 activate() {
   local rollback=$1 old target old_version target_version='' processes clients clients_current=true reopen=false activation_failure
   old=$(active) || return
@@ -318,13 +325,18 @@ activate() {
   if [[ -z "$target" ]]; then fail 'No T3 Code release is available for this operation.'; return; fi
   if is_blocked "$target"; then fail 'This T3 Code generation failed or was rolled back. Stage a different release before activating it.'; return; fi
   processes=$(desktop_processes) || return
-  clients=$(desktops) || return
+  clients=$(desktops <<<"$processes") || return
   if [[ "$processes" != '[]' ]]; then
     if [[ "$(jq 'length' <<<"$clients")" != 1 ]]; then clients_current=false
     elif ! desktop_current "$(jq -r '.[0].pid' <<<"$clients")" "$target"; then clients_current=false; fi
   fi
-  if [[ "$old" == "$target" && "$clients_current" == true ]] && healthy "$target" && app_current "$target"; then
+  if [[ "$clients_current" == true ]] && can_keep_running "$old" "$target" "$rollback" &&
+    healthy "$target" && app_current "$target"; then
     install_executables "$target" || return
+    if [[ "$old" != "$target" ]]; then
+      desktop_action install "$target" || return
+      run nix build --no-link --profile "$profile" "$target" || return
+    fi
     desktop_action dock "$target" || return
     print -- 'T3 Code: the active server and desktop are current.'
     return

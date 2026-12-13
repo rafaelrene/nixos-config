@@ -57,6 +57,56 @@ def identity(path):
     return str(path.stat().st_ino)
 
 
+def same_runtime(previous, target):
+    """Only the installer may vary when the package and identity inputs are identical."""
+    if not previous or not target:
+        return False
+    if previous == target:
+        return True
+    try:
+        return all(
+            (Path(previous) / part).samefile(Path(target) / part)
+            for part in (
+                "bin",
+                "libexec",
+                "Applications",
+                "share/t3code",
+                "share/darwin-identity/manifest.json",
+            )
+        )
+    except OSError:
+        return False
+
+
+def server_matches(settings, running, target):
+    """Allow the launcher's fallback generation to change with the installer alone."""
+    previous = running.get("generation")
+    if not same_runtime(previous, target):
+        return False
+    current = Path(settings["serverConfiguration"])
+    if not running.get("configuration"):
+        return False
+    original = Path(running["configuration"])
+    if original == current:
+        return True
+    initial = settings["initial"]
+    if not same_runtime(previous, initial):
+        return False
+    try:
+        launcher = original.read_bytes()
+        expected = current.read_bytes()
+    except OSError:
+        return False
+    return (
+        launcher.replace(
+            f'\ngeneration="{previous}"\n'.encode(),
+            f'\ngeneration="{initial}"\n'.encode(),
+            1,
+        )
+        == expected
+    )
+
+
 def version(app):
     with (app / "Contents/Info.plist").open("rb") as source:
         return plistlib.load(source)["CFBundleVersion"]
@@ -115,7 +165,7 @@ class Desktop:
         expected = json.loads((Path(target) / "share/t3code/release.json").read_text())
         try:
             return (
-                self.copies().get(identity(app)) == target
+                same_runtime(self.copies().get(identity(app)), target)
                 and version(app) == expected["version"]
             )
         except (OSError, ValueError, KeyError):
@@ -216,6 +266,11 @@ class Desktop:
     def install(self, target):
         self.prepare(target)
         if self.current(target):
+            copies = self.copies()
+            key = identity(self.app)
+            if copies[key] != target:
+                copies[key] = target
+                save_json(self.record, copies)
             return
         # The inode-to-release record is durable before the swap. Both the new
         # live copy and the retained old copy remain identifiable after a crash.
@@ -329,20 +384,22 @@ def migrate_dock(app, record):
                 check=True,
             )
             changed = True
-    subprocess.run(
-        [
-            "/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister",
-            "-f",
-            str(app),
-        ],
-        check=True,
-    )
+    if refresh or changed:
+        subprocess.run(
+            [
+                "/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister",
+                "-f",
+                str(app),
+            ],
+            check=True,
+        )
     if changed:
         subprocess.run(
             ["/usr/bin/killall", "-u", pwd.getpwuid(os.getuid()).pw_name, "Dock"],
             check=False,
         )
-    record.write_text(installed)
+    if refresh:
+        record.write_text(installed)
 
 
 def main():
@@ -356,6 +413,8 @@ def main():
         desktop.install(target)
     elif action == "current":
         print(str(desktop.current(target)).lower())
+    elif action == "same-server":
+        sys.exit(0 if server_matches(settings, json.load(sys.stdin), target) else 1)
     elif action == "process-current":
         print(str(desktop.process_current(target, sys.argv[4])).lower())
     elif action == "dock":

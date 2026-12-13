@@ -150,6 +150,7 @@ in
           desktop-session.serviceConfig = {
             ProgramArguments = [ (lib.getExe setup) ];
             RunAtLoad = true;
+            ThrottleInterval = 1;
             LimitLoadToSessionType = "Aqua";
             StandardOutPath = "${home}/Library/Logs/nix-desktop-session.log";
             StandardErrorPath = "${home}/Library/Logs/nix-desktop-session.log";

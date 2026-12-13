@@ -31,15 +31,8 @@ in
           "-u"
           user
           "--"
-          "${pkgs.coreutils}/bin/env"
-          "PATH=${
-            lib.makeBinPath [
-              pkgs.coreutils
-              pkgs.jq
-            ]
-          }"
-          runtimes.bash
-          "${./install-files.sh}"
+          runtimes.python3
+          "${./install-files.py}"
           home
           (toString manifest)
           mode

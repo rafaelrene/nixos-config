@@ -12,8 +12,6 @@ import tempfile
 from collections.abc import MutableMapping
 from pathlib import Path
 
-import tomlkit
-
 
 def replacement(path, contents):
     """Prepare first; replace atomically only after every file has validated."""
@@ -63,6 +61,8 @@ def prepare_file(path, declaration):
                 return []
             output = json.dumps(data, indent=2) + "\n"
         case "toml":
+            import tomlkit
+
             data = tomlkit.parse(contents) if contents else tomlkit.document()
             if not merge(data, settings, tomlkit.table):
                 return []
@@ -96,11 +96,7 @@ def prepare_file(path, declaration):
     return [replacement(path, output)]
 
 
-def main():
-    settings_file, phase = sys.argv[1:]
-    if phase not in ("check", "apply"):
-        raise ValueError("Expected check or apply")
-    settings = json.loads(Path(settings_file).read_text())
+def prepare_app(settings):
     directory = Path.home() / settings["directory"]
     writes = []
     for filename, declaration in settings.get("files", {}).items():
@@ -111,7 +107,7 @@ def main():
         prepare = runpy.run_path(settings["prepare"])["prepare"]
         writes.extend(prepare(directory, replacement))
     if not writes:
-        return
+        return []
     process = settings["process"]
     result = subprocess.run(
         ["/usr/bin/pgrep", "-i", "-x", process], capture_output=True, check=False
@@ -120,6 +116,15 @@ def main():
         raise ValueError(f"Close {process} before rebuilding its managed preferences")
     if result.returncode != 1:
         raise ValueError(f"Could not check whether {process} is running")
+    return writes
+
+
+def main():
+    settings_file, phase = sys.argv[1:]
+    if phase not in ("check", "apply"):
+        raise ValueError("Expected check or apply")
+    apps = json.loads(Path(settings_file).read_text())
+    writes = [write for app in apps for write in prepare_app(app)]
     if phase == "apply":
         for write in writes:
             write()

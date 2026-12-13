@@ -43,8 +43,10 @@ tailscale_before_app_copy() {
 	# Assess the original pkg to register its stapled ticket, then the extracted app.
 	# Do this while the existing VPN and DNS are still available. Failure leaves
 	# the installed app and connection untouched.
-	/usr/sbin/spctl --assess --type install "$7" || return 1
-	tailscale_verify_app "$incoming" || return 1
+	if ! application_current Tailscale.app; then
+		/usr/sbin/spctl --assess --type install "$7" || return 1
+		tailscale_verify_app "$incoming" || return 1
+	fi
 	[[ -x $tailscale_app/Contents/MacOS/Tailscale ]] || return 0
 
 	installed_version=$(defaults read "$tailscale_app/Contents/Info.plist" CFBundleVersion)

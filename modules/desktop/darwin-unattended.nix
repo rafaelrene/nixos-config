@@ -42,17 +42,24 @@
           };
         };
         system.activationScripts.postActivation.text = lib.mkAfter ''
-          /usr/bin/dscl . -mcxset /Computers/localhost \
-            com.apple.loginwindow DisableScreenLockImmediate always -bool ${lib.boolToString unattended}
-          /usr/bin/mcxrefresh -n ${lib.escapeShellArg config.system.primaryUser}
-          /usr/bin/sudo -H -u ${lib.escapeShellArg config.system.primaryUser} -- \
-            /usr/bin/defaults -currentHost write com.apple.screensaver idleTime -int 0
-          /usr/bin/sudo -H -u ${lib.escapeShellArg config.system.primaryUser} -- \
-            /usr/bin/defaults -currentHost write com.apple.screensaver askForPassword -bool ${lib.boolToString (!unattended)}
-          /usr/bin/sudo -H -u ${lib.escapeShellArg config.system.primaryUser} -- \
-            /usr/bin/defaults -currentHost write com.apple.screensaver askForPasswordDelay -int 0
-          /usr/bin/sudo -H -u ${lib.escapeShellArg config.system.primaryUser} -- \
-            /usr/bin/defaults -currentHost write com.apple.loginwindow TALLogoutSavesState -bool false
+          if [[ "$(/usr/bin/dscl . -mcxread /Computers/localhost com.apple.loginwindow DisableScreenLockImmediate 2>/dev/null || true)" != $'State: always\nValue: ${
+            if unattended then "1" else "0"
+          }' ]]; then
+            /usr/bin/dscl . -mcxset /Computers/localhost \
+              com.apple.loginwindow DisableScreenLockImmediate always -bool ${lib.boolToString unattended}
+            /usr/bin/mcxrefresh -n ${lib.escapeShellArg config.system.primaryUser}
+          fi
+          /usr/bin/sudo -H -u ${lib.escapeShellArg config.system.primaryUser} -- /bin/bash -e <<'PREFERENCES'
+          set_preference() {
+            if [[ $(/usr/bin/defaults -currentHost read "$1" "$2" 2>/dev/null || true) != "$4" ]]; then
+              /usr/bin/defaults -currentHost write "$1" "$2" "$3" "$4"
+            fi
+          }
+          set_preference com.apple.screensaver idleTime -int 0
+          set_preference com.apple.screensaver askForPassword -bool ${if unattended then "0" else "1"}
+          set_preference com.apple.screensaver askForPasswordDelay -int 0
+          set_preference com.apple.loginwindow TALLogoutSavesState -bool 0
+          PREFERENCES
           ${lib.optionalString (!unattended) ''
             if /usr/bin/defaults read /Library/Preferences/com.apple.loginwindow autoLoginUser >/dev/null 2>&1; then
               /usr/bin/defaults delete /Library/Preferences/com.apple.loginwindow autoLoginUser

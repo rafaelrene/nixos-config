@@ -599,6 +599,7 @@ in
               (lib.getExe lifecycle)
               "activate"
             ];
+            ThrottleInterval = 1;
             StandardOutPath = "${logs}/t3code-activation.log";
             StandardErrorPath = "${logs}/t3code-activation.log";
             StartCalendarInterval = [

@@ -26,26 +26,20 @@
       githubAuth = config.features.nix.withGithubAuth { inherit pkgs; };
       notify = config.features.updates.notify { inherit pkgs; };
       state = "${profile}-updater";
-      # Agent profiles share Nix's tarball cache, so their imports must not overlap.
-      lock = "${builtins.dirOf profile}/coding-agent-update.lock";
       source = "path:${inputs.self.outPath}?narHash=${lib.escapeURL inputs.self.narHash}";
-      settings = pkgs.writeText "${name}-updater.json" (
-        builtins.toJSON (
-          {
-            inherit
-              flake
-              profile
-              source
-              commandName
-              ;
-            darwin = pkgs.stdenv.hostPlatform.isDarwin;
-            output = "${
-              if pkgs.stdenv.hostPlatform.isDarwin then "darwin" else "nixos"
-            }Configurations.${hostname}.config.system.build.${name}";
-            staged = "${profile}-staged";
-          }
-          // lib.optionalAttrs (initial != null) { initial = toString initial; }
-        )
+      settings = pkgs.writeText "${name}-updater.zsh" (
+        lib.toShellVars {
+          inherit flake profile;
+          build_source = source;
+          command_name = commandName;
+          darwin = lib.boolToString pkgs.stdenv.hostPlatform.isDarwin;
+          output = "${
+            if pkgs.stdenv.hostPlatform.isDarwin then "darwin" else "nixos"
+          }Configurations.${hostname}.config.system.build.${name}";
+          staged = "${profile}-staged";
+          initial = if initial == null then "" else toString initial;
+          github_auth = lib.getExe githubAuth;
+        }
       );
     in
     config.features.shell.application {
@@ -60,10 +54,9 @@
       ];
       text = ''
         install -d -m 0700 ${lib.escapeShellArg state}
-        exec 9>${lib.escapeShellArg lock}
-        echo "${title}: waiting for any existing coding-agent update to finish..."
+        exec 9>${lib.escapeShellArg "${state}/update.lock"}
         flock 9
-        exec ${lib.getExe githubAuth} ${runtimes.zsh} -f ${../../system/updates/report.zsh} \
+        exec ${runtimes.zsh} -f ${../../system/updates/report.zsh} \
           ${lib.escapeShellArg title} ${lib.escapeShellArg "${state}/update.log"} ${lib.getExe notify} \
           ${./update.zsh} ${settings} "$@"
       '';

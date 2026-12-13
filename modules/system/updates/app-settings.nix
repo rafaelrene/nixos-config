@@ -1,4 +1,4 @@
-{ lib, ... }:
+{ config, lib, ... }:
 {
   options.features.updates.darwinAppSettings = lib.mkOption {
     type = lib.types.functionTo lib.types.deferredModule;
@@ -7,8 +7,12 @@
 
   # Close the app before rebuilding if its managed preference changes. Settings
   # remain writable and are reapplied on each rebuild.
-  config.features.updates.darwinAppSettings =
-    app:
+  config.features.updates.darwinAppSettings = app: {
+    imports = [ (config.features.modulesFor "darwin").native-app-settings ];
+    workstation.nativeAppSettings = [ app ];
+  };
+
+  config.flake.modules.darwin.native-app-settings =
     {
       config,
       lib,
@@ -17,7 +21,9 @@
     }:
     let
       python = pkgs.python3.withPackages (ps: [ ps.tomlkit ]);
-      settings = pkgs.writeText "native-app-settings.json" (builtins.toJSON app);
+      settings = pkgs.writeText "native-app-settings.json" (
+        builtins.toJSON config.workstation.nativeAppSettings
+      );
       run =
         phase:
         lib.escapeShellArgs [
@@ -33,7 +39,12 @@
         ];
     in
     {
-      system.activationScripts = {
+      options.workstation.nativeAppSettings = lib.mkOption {
+        type = lib.types.listOf (lib.types.attrsOf lib.types.anything);
+        default = [ ];
+        description = "Application preferences checked and applied together during activation.";
+      };
+      config.system.activationScripts = {
         preActivation.text = lib.mkBefore ''
           ${run "check"}
         '';

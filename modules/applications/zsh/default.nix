@@ -73,7 +73,9 @@ in
       system.activationScripts.postActivation.text =
         lib.mkIf (!(builtins.elem config.workstation.user config.users.knownUsers))
           ''
-            /usr/bin/dscl . -create ${lib.escapeShellArg "/Users/${config.workstation.user}"} UserShell ${lib.escapeShellArg runtimes.zsh}
+            if [[ "$(/usr/bin/dscl . -read ${lib.escapeShellArg "/Users/${config.workstation.user}"} UserShell 2>/dev/null || true)" != "UserShell: "${lib.escapeShellArg runtimes.zsh} ]]; then
+              /usr/bin/dscl . -create ${lib.escapeShellArg "/Users/${config.workstation.user}"} UserShell ${lib.escapeShellArg runtimes.zsh}
+            fi
           '';
     };
 }

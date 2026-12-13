@@ -33,32 +33,102 @@ update_modern_web_guidance() {
   return 1
 }
 
-update_step 'refreshing Node.js checksums' update_nodejs_checksums || exit 2
-# Only exit 10 permits a system switch after independent staging failures.
-update_step 'refreshing flake inputs' nix flake update --refresh --flake "$checkout" || exit 2
-# Keep the upstream skill editable alongside the other live agent settings.
+# Let Nix resolve disjoint groups in private lock files. Only Nix writes the checkout, once, for groups that changed.
+refresh_inputs() {
+  local names work width start i
+  local -a inputs pids changed
+  if ! names=$(jq -er '.nodes[.root].inputs | keys[]' "$checkout/flake.lock" 2>/dev/null); then
+    nix flake update --refresh --flake "$checkout"
+    return
+  fi
+  inputs=("${(@f)names}")
+  width=$(( (${#inputs} + 7) / 8 ))
+  work=$(mktemp -d) || return
+  {
+    for ((start = 1; start <= ${#inputs}; start += width)); do
+      nix flake update --refresh --flake "$checkout" --output-lock-file "$work/$start" \
+        -- "${(@)inputs[start,start+width-1]}" &
+      pids+=($!)
+    done
+    for ((i = 1; i <= ${#pids}; i++)); do
+      start=$(( (i - 1) * width + 1 ))
+      if ! wait "${pids[i]}" || ! cmp -s "$work/$start" "$checkout/flake.lock"; then
+        changed+=("${(@)inputs[start,start+width-1]}")
+      fi
+    done
+  } always {
+    rm -rf -- "$work"
+  }
+  if (( ${#changed} )); then
+    nix flake update --refresh --flake "$checkout" -- "${changed[@]}"
+  fi
+}
+
 failures=()
+update_phase='refreshing inputs'
+t3_updater=$(jq -r '.t3.stage // empty' <<<"$targets")
+start_update 'refreshing Node.js checksums' update_nodejs_checksums
+start_update 'refreshing flake inputs' refresh_inputs
+guidance_pid=''
+t3_pid=''
+if [[ -f "$checkout/modules/applications/modern-web-guidance/release.json" ]]; then
+  update_step 'refreshing Modern Web Guidance' update_modern_web_guidance &
+  guidance_pid=$!
+fi
+if [[ -n "$t3_updater" ]]; then
+  update_step 'resolving the official T3 nightly' "$t3_updater" --resolve-only --flake "$checkout" &
+  t3_pid=$!
+fi
+wait_updates
+required_failures=${#failures}
+if [[ -n "$guidance_pid" ]] && ! wait "$guidance_pid"; then
+  failures+=('Modern Web Guidance')
+fi
+if [[ -n "$t3_pid" ]] && ! wait "$t3_pid"; then
+  failures+=('T3 Code')
+  t3_updater=''
+fi
+if (( required_failures )); then
+  update_failure="Input refresh failed: ${(j:, :)failures}."
+  exit 2
+fi
+
+# Finish checkout writes using the new lock before any of the builds evaluate it.
 if ! update_step 'syncing the frontend-design skill' zsh -f "$skill_updater" "$checkout"; then
   failures+=('frontend-design skill')
 fi
-if [[ -f "$checkout/modules/applications/modern-web-guidance/release.json" ]] \
-  && ! update_step 'refreshing Modern Web Guidance' update_modern_web_guidance; then
-  failures+=('Modern Web Guidance')
-fi
-
+update_phase='staging application releases'
 agent_updaters=("${(@f)$(jq -r '.agents[]' <<<"$targets")}")
-for agent_updater in "${agent_updaters[@]}"; do
-  [[ -n "$agent_updater" ]] || continue
-  if ! update_step "staging ${agent_updater:t}" "$agent_updater" --stage --flake "$checkout"; then
-    failures+=("${agent_updater:t}")
+release_output=$(jq -r '.releases // empty' <<<"$targets")
+staging=$(mktemp -d)
+stage_release() {
+  local label=$1
+  shift
+  if [[ -n "$releases" ]]; then
+    start_update "$label" "$@" --flake "$checkout" --releases "$releases"
+  elif ! update_step "$label" "$@" --flake "$checkout"; then
+    failures+=("$label")
   fi
-done
-t3_updater=$(jq -r '.t3.stage // empty' <<<"$targets")
-if [[ -n "$t3_updater" ]]; then
-  if ! update_step 'staging the official T3 nightly' "$t3_updater" --flake "$checkout"; then
-    failures+=('T3 Code')
+}
+{
+  # Let Nix parallelize builds in one evaluation. Retry separately on older checkouts or partial failures.
+  releases=''
+  if [[ -n "$release_output" && ( -n "$t3_updater" || ( -z "$t3_pid" && -n "${agent_updaters[1]-}" ) ) ]] &&
+    update_step 'building application releases' nix build --keep-going --no-write-lock-file --no-accept-flake-config \
+      --out-link "$staging/releases" "$checkout#$release_output"; then
+    releases="$staging/releases"
   fi
-fi
+  for agent_updater in "${agent_updaters[@]}"; do
+    [[ -n "$agent_updater" ]] || continue
+    stage_release "staging ${agent_updater:t}" "$agent_updater" --stage
+  done
+  if [[ -n "$t3_updater" ]]; then
+    stage_release 'staging the official T3 nightly' "$t3_updater" --skip-resolve
+  fi
+  wait_updates
+} always {
+  rm -rf -- "$staging"
+}
 if (( ${#failures} )); then
   update_failure="Inputs refreshed. Failed: ${(j:, :)failures}. Other independent stages were attempted."
   exit 10

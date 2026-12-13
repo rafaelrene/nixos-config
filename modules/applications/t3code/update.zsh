@@ -1,28 +1,22 @@
 setopt ERR_EXIT NO_UNSET PIPE_FAIL
 
-settings_file=$1
+source "$1"
 shift
-settings=$(cat "$settings_file")
-profile=$(jq -er '.profile' <<<"$settings")
-staged=$(jq -er '.staged' <<<"$settings")
-base=$(jq -er '.base' <<<"$settings")
-lifecycle=$(jq -er '.lifecycle' <<<"$settings")
-build_source=$(jq -er '.source' <<<"$settings")
-output=$(jq -er '.output' <<<"$settings")
-release_directory=$(jq -er '.releaseDirectory' <<<"$settings")
-resolver=$(jq -er '.resolverCommand' <<<"$settings")
-state=$(jq -er '.state' <<<"$settings")
-darwin=$(jq -er '.darwin | tostring' <<<"$settings")
-project=$(jq -r '.project // empty' <<<"$settings")
+release_mode=update
 restart=false
 bootstrap=false
 checkout=''
+releases=''
 while (( $# )); do
   case "$1" in
-    --help|-h) print -- "Usage: update-t3code [--restart] [--bootstrap] [--background] [--flake CHECKOUT]"; exit 0 ;;
+    --help|-h) print -- "Usage: update-t3code [--restart] [--bootstrap] [--background] [--flake CHECKOUT [--resolve-only | --skip-resolve [--releases DIRECTORY]]]"; exit 0 ;;
+    --resolve-only|--skip-resolve)
+      [[ "$release_mode" == update ]] || exit 2
+      release_mode=$1 ;;
     --restart) restart=true ;;
     --bootstrap) bootstrap=true ;;
     --background) update_background=true ;;
+    --releases) releases=${2:?Missing release directory}; shift ;;
     --flake)
       (( $# >= 2 )) || { print -u2 -- "--flake requires a checkout."; exit 2; }
       checkout=$2; shift ;;
@@ -30,6 +24,14 @@ while (( $# )); do
   esac
   shift
 done
+if [[ "$release_mode" != update && ( -z "$checkout" || "$bootstrap" == true || "$restart" == true ) ]]; then
+  print -u2 -- 'Split release discovery requires --flake without --bootstrap or --restart.'
+  exit 2
+fi
+if [[ -n "$releases" && "$release_mode" != --skip-resolve ]]; then
+  print -u2 -- '--releases requires --skip-resolve.'
+  exit 2
+fi
 update_failure_marker="$state/failure-notified"
 
 update() {
@@ -43,20 +45,26 @@ update() {
     snapshot="$state/release"
     build_options+=(--override-input t3-release "path:$snapshot")
   fi
-  update_phase='discovering the official nightly release'
-  print -- "$update_title: $update_phase..."
-  if ! discovery=$("$resolver" "$snapshot/release.json" 2>&1); then
-    print -u2 -- "$discovery"
-    update_failure=${discovery##*$'\n'}
-    return 1
+  if [[ "$release_mode" != --skip-resolve ]]; then
+    update_phase='discovering the official nightly release'
+    print -- "$update_title: $update_phase..."
+    if ! discovery=$("$resolver" "$snapshot/release.json" 2>&1); then
+      print -u2 -- "$discovery"
+      update_failure=${discovery##*$'\n'}
+      return 1
+    fi
+    print -- "$discovery"
+    if [[ "$release_mode" == --resolve-only ]]; then return 0; fi
   fi
-  print -- "$discovery"
-  print -- "T3 Code: building the matching Nix server and desktop..."
   previous=$(readlink -f "$staged" 2>/dev/null) || previous=''
   mkdir -p "$base" || return
-  # Retain a GC root while the lifecycle waits to promote under its activation lock.
-  update_step 'building the server and desktop' nix build --print-build-logs --out-link "$base/.t3code-build" "${build_options[@]}" "$build_source#$output" || return
-  generation=$(readlink -f "$base/.t3code-build") || return
+  if [[ -n "$releases" ]]; then
+    generation=$(readlink -e "$releases/t3code") || return
+  else
+    # Retain a GC root while the lifecycle waits to promote under its activation lock.
+    update_step 'building the server and desktop' nix build --print-build-logs --out-link "$base/.t3code-build" "${build_options[@]}" "$build_source#$output" || return
+    generation=$(readlink -f "$base/.t3code-build") || return
+  fi
   if [[ "$generation" == "$previous" ]]; then
     print -- "T3 Code: server and desktop are already staged."
     changed=false
@@ -77,6 +85,7 @@ if [[ "$bootstrap" != true || ! -e "$server" ]]; then
     exit 1
   fi
 fi
+if [[ "$release_mode" == --resolve-only ]]; then exit 0; fi
 if [[ "$bootstrap" == true && ! -e "$server" ]]; then
   update_step 'bootstrapping the release' "$lifecycle" seed || exit $?
 fi

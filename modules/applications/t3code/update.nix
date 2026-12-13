@@ -37,14 +37,16 @@
         '';
       };
       source = "path:${inputs.self.outPath}?narHash=${lib.escapeURL inputs.self.narHash}";
-      settings = pkgs.writeText "t3code-updater.json" (
-        builtins.toJSON {
-          inherit project darwin source;
+      settings = pkgs.writeText "t3code-updater.zsh" (
+        lib.toShellVars {
+          project = if project == null then "" else project;
+          darwin = lib.boolToString darwin;
+          build_source = source;
           output = "${
             if darwin then "darwin" else "nixos"
           }Configurations.${hostname}.config.system.build.t3code";
-          releaseDirectory = "modules/applications/t3code/release";
-          resolverCommand = lib.getExe resolver;
+          release_directory = "modules/applications/t3code/release";
+          resolver = lib.getExe resolver;
           inherit state;
           profile = "${home}/.local/state/nix/profiles/t3code";
           staged = "${home}/.local/state/nix/profiles/t3code-staged";

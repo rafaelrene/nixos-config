@@ -103,11 +103,24 @@ in
             extraActivation.text = lib.mkBefore ''
               ${install "executables"}
             '';
-            # nix-darwin copies the bundles first. Keep vendor signatures and sign
-            # local builds with the same private machine identity on every switch.
-            applications.text = lib.mkOrder 1600 ''
-              ${install "applications"}
-            '';
+            applications.text = lib.mkMerge [
+              (lib.mkOrder 300 ''
+                current_apps=$(${install "current-applications"})
+                app_excludes=()
+                current_names=()
+                while IFS= read -r name; do
+                  [[ -n "$name" ]] || continue
+                  app_excludes+=("--exclude=/$name")
+                  current_names+=("$name")
+                done <<< "$current_apps"
+                application_current() {
+                  [[ $'\n'"$current_apps"$'\n' == *$'\n'"$1"$'\n'* ]]
+                }
+              '')
+              (lib.mkOrder 1600 ''
+                ${install "applications"} "''${current_names[@]}"
+              '')
+            ];
           };
         };
       };

@@ -87,6 +87,9 @@ in
           install_file() {
             source=$1
             destination=$2
+            if [[ -f "$destination" && ! -L "$destination" && $(/usr/bin/stat -f %Lp "$destination") == 600 ]] && /usr/bin/cmp -s "$source" "$destination"; then
+              return 0
+            fi
             temporary=$(${pkgs.coreutils}/bin/mktemp "$destination.XXXXXX")
             ${pkgs.coreutils}/bin/install -m 600 "$source" "$temporary"
             ${pkgs.coreutils}/bin/mv -fT "$temporary" "$destination"
