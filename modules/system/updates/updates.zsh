@@ -68,15 +68,15 @@ failures=()
 update_phase='refreshing inputs'
 t3_updater=$(jq -r '.t3.stage // empty' <<<"$targets")
 start_update 'refreshing Node.js checksums' update_nodejs_checksums
-start_update 'refreshing flake inputs' refresh_inputs
+start_update 'refreshing Flake inputs' refresh_inputs
 guidance_pid=''
 t3_pid=''
 if [[ -f "$checkout/modules/applications/modern-web-guidance/release.json" ]]; then
-  update_step 'refreshing Modern Web Guidance' update_modern_web_guidance &
+  update_job 'refreshing Modern Web Guidance' update_modern_web_guidance &
   guidance_pid=$!
 fi
 if [[ -n "$t3_updater" ]]; then
-  update_step 'resolving the official T3 nightly' "$t3_updater" --resolve-only --flake "$checkout" &
+  update_job 'resolving T3 nightly' "$t3_updater" --resolve-only --flake "$checkout" &
   t3_pid=$!
 fi
 wait_updates
@@ -85,19 +85,21 @@ if [[ -n "$guidance_pid" ]] && ! wait "$guidance_pid"; then
   failures+=('Modern Web Guidance')
 fi
 if [[ -n "$t3_pid" ]] && ! wait "$t3_pid"; then
-  failures+=('T3 Code')
+  failures+=('resolving the T3 Code nightly')
   t3_updater=''
 fi
 if (( required_failures )); then
+  report_failures
   update_failure="Input refresh failed: ${(j:, :)failures}."
   exit 2
 fi
 
 # Finish checkout writes using the new lock before any of the builds evaluate it.
-if ! update_step 'syncing the frontend-design skill' zsh -f "$skill_updater" "$checkout"; then
+if ! update_job 'syncing frontend-design' zsh -f "$skill_updater" "$checkout"; then
   failures+=('frontend-design skill')
 fi
 update_phase='staging application releases'
+progress phase stage 'Preparing builds'
 agent_updaters=("${(@f)$(jq -r '.agents[]' <<<"$targets")}")
 release_output=$(jq -r '.releases // empty' <<<"$targets")
 staging=$(mktemp -d)
@@ -106,13 +108,14 @@ stage_release() {
   shift
   if [[ -n "$releases" ]]; then
     start_update "$label" "$@" --flake "$checkout" --releases "$releases"
-  elif ! update_step "$label" "$@" --flake "$checkout"; then
+  elif ! update_job "$label" "$@" --flake "$checkout"; then
     failures+=("$label")
   fi
 }
 {
   # Let Nix parallelize builds in one evaluation. Retry separately on older checkouts or partial failures.
   releases=''
+  progress detail 'Building application releases'
   if [[ -n "$release_output" && ( -n "$t3_updater" || ( -z "$t3_pid" && -n "${agent_updaters[1]-}" ) ) ]] &&
     update_step 'building application releases' nix build --keep-going --no-write-lock-file --no-accept-flake-config \
       --out-link "$staging/releases" "$checkout#$release_output"; then
@@ -120,16 +123,17 @@ stage_release() {
   fi
   for agent_updater in "${agent_updaters[@]}"; do
     [[ -n "$agent_updater" ]] || continue
-    stage_release "staging ${agent_updater:t}" "$agent_updater" --stage
+    stage_release "staging $(agent_title "$agent_updater")" "$agent_updater" --stage
   done
   if [[ -n "$t3_updater" ]]; then
-    stage_release 'staging the official T3 nightly' "$t3_updater" --skip-resolve
+    stage_release 'staging T3 Code' "$t3_updater" --skip-resolve
   fi
   wait_updates
 } always {
   rm -rf -- "$staging"
 }
 if (( ${#failures} )); then
+  report_failures
   update_failure="Inputs refreshed. Failed: ${(j:, :)failures}. Other independent stages were attempted."
   exit 10
 fi

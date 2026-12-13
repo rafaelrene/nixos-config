@@ -29,13 +29,19 @@ in
       let
         user = config.workstation.user;
         home = config.users.users.${user}.home;
+        notify = features.updates.notify { inherit pkgs; };
+        # age hides its input on a separate PTY, invisible to the ns terminal.
+        prompt = pkgs.writeShellScript "workstation-passphrase" ''
+          ${lib.getExe notify} 'Nix system update' attention 'Enter the workstation passphrase in the terminal.' </dev/null || true
+          exec ${pkgs.util-linux}/bin/script "$@" >&0 2>&1
+        '';
         provision = pkgs.writeShellApplication {
           name = "install-workstation-secrets";
           runtimeInputs = [ pkgs.util-linux ];
           text = ''
             exec runuser -u ${lib.escapeShellArg user} -- ${pkgs.python3}/bin/python3 \
               ${lib.escapeShellArgs (provisionArgs pkgs home)} \
-              --script ${pkgs.util-linux}/bin/script
+              --script ${prompt}
           '';
         };
       in

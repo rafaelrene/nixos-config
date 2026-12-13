@@ -2,7 +2,7 @@
 {
   options.features.updates.notify = lib.mkOption {
     type = lib.types.functionTo lib.types.package;
-    description = "Send update success and error notifications on Darwin and Linux.";
+    description = "Report update failures, password prompts and the final ns result on Darwin and Linux.";
   };
   config.features.updates.notify =
     { pkgs }:
@@ -16,13 +16,17 @@
       text =
         if darwin then
           ''
-            exec /usr/bin/osascript ${./notify.applescript} "$@"
+            output=$(/usr/bin/osascript ${./notify.applescript} "$@" 2>&1) || {
+              status=$?
+              printf '%s\n' "$output" >&2
+              exit "$status"
+            }
           ''
         else
           ''
             export DBUS_SESSION_BUS_ADDRESS="''${DBUS_SESSION_BUS_ADDRESS:-unix:path=/run/user/$(id -u)/bus}"
             urgency=normal
-            if [[ "$2" == error ]]; then urgency=critical; fi
+            if [[ "$2" == error || "$2" == attention ]]; then urgency=critical; fi
             exec ${pkgs.libnotify}/bin/notify-send --urgency="$urgency" "$1" "$3"
           '';
     };
