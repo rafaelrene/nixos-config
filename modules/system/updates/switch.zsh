@@ -65,7 +65,7 @@ if $upgrade; then
   }
 fi
 
-progress phase system 'Applying configuration'
+progress phase system "$system_label"
 update_step 'building and switching the system' "$github_auth" sudo --preserve-env=NIX_CONFIG "$rebuild" "$checkout" || stop_switch $?
 progress done 'System applied'
 progress phase apps 'Reading update targets'

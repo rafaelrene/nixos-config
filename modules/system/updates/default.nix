@@ -96,6 +96,7 @@ let
       settings = pkgs.writeText "nix-switch.zsh" (
         lib.toShellVars {
           inherit host;
+          system_label = if darwin then "nix-darwin" else "NixOS";
           has_xcode = lib.boolToString (build ? xcodeSetup);
           checkout = config.workstation.checkout;
           rebuild = lib.getExe rebuild;

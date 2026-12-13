@@ -1,6 +1,7 @@
 """Render the interactive ns checklist separately from its unabridged log."""
 
 import os
+import re
 import select
 import shutil
 import sys
@@ -18,6 +19,9 @@ PHASES = {
     "xcode": "Xcode and Metal",
 }
 VERBS = {"inputs": "checked", "stage": "ready", "apps": "active"}
+STORE_ACTION = re.compile(
+    rb"(building|copying path) '/nix/store/[0-9a-z]{32}-([\w+.=?-]+)'"
+)
 SPINNER = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
 COLORS = {
     "ok": "32",
@@ -60,6 +64,33 @@ class Phase:
     start: float = 0
     end: float = 0
     jobs: dict = field(default_factory=dict)
+    hint: str = ""
+
+    def observe(self, output):
+        """Show recognizable Nix activity without using log text to decide status."""
+        if self.jobs or self.key not in ("system", "stage"):
+            return
+        for line in reversed(output.splitlines()):
+            if match := STORE_ACTION.match(line):
+                verb = "Building" if match[1] == b"building" else "Copying"
+                name = match[2].decode().removesuffix(".drv")
+                self.hint = f"{verb} {name}"
+                return
+            if line.startswith(b"Reactivating the current system"):
+                self.hint = "Reactivating the current system"
+                return
+            if line.startswith(b"building the system configuration"):
+                self.hint = "Building the system configuration"
+                return
+            if line.startswith(
+                (
+                    b"activating the configuration",
+                    b"setting up ",
+                    b"reloading user service ",
+                )
+            ):
+                self.hint = "Activating system settings and services"
+                return
 
     def status(self):
         if not self.jobs:
@@ -76,11 +107,11 @@ class Phase:
         self.detail = detail or ("Failed" if failed else "Complete")
 
     def rows(self, width, now, marks):
-        label = f"{marks[self.state]} {PHASES[self.key]}"
+        label = f"{marks[self.state]} {PHASES.get(self.key, self.key)}"
         elapsed = duration((self.end or now) - self.start) if self.start else ""
         color = "highlight" if self.state == "running" else self.state
         if width >= 40:
-            name = paint(color, label.ljust(22))
+            name = paint(color, fit(label, 22))
             detail = fit(self.status(), width - 28)
             muted = "idle" if self.state == "ok" else color
             yield name + paint(muted, f"{detail}{elapsed:>6}")
@@ -88,6 +119,8 @@ class Phase:
             yield paint(color, fit(label, width - 5) + elapsed.rjust(5))
             if self.state == "running":
                 yield paint("running", "  " + fit(self.status(), width - 2))
+        if self.hint and not self.jobs and not self.end:
+            yield paint("running", "  └─ ") + paint("idle", fit(self.hint, width - 5))
         jobs = [
             (name, state)
             for name, state in self.jobs.items()
@@ -172,16 +205,19 @@ class Checklist:
         if len(meta) + len(title) + 1 > width:
             meta = clock(now - self.start)
         rows = [
-            paint("running", title) + paint("clock", meta.rjust(width - len(title)))
+            paint("running", title) + paint("clock", meta.rjust(width - len(title))),
+            "",
         ]
         for phase in self.phases.values():
             if self.result is not None and phase.state == "idle":
                 continue
             rows.extend(phase.rows(width, now, marks))
-        if len(rows) >= lines and self.result is None:
-            if self.current:
-                rows = [rows[0], *self.current.rows(width, now, marks)]
-            rows = rows[: lines - 1]
+        if len(rows) >= lines:
+            del rows[1]
+            if len(rows) >= lines and self.result is None:
+                if self.current:
+                    rows = [rows[0], *self.current.rows(width, now, marks)]
+                rows = rows[: lines - 1]
         previous = f"\033[{self.height}A" if self.height else ""
         sys.stdout.write("\r" + previous + "\033[J" + "\n".join(rows) + "\n")
         sys.stdout.flush()
@@ -198,13 +234,19 @@ def display(report, log):
                 [0], [], [], max(0, next_frame - time.monotonic())
             )
             chunk = os.read(0, 65536) if ready else None
-            if chunk and not panel.phases:
+            if chunk:
                 pending.extend(chunk)
+                if panel.phases:
+                    del pending[:-8192]
             now = time.monotonic()
             if chunk and now < next_frame:
                 continue
             for line in events:
                 panel.event(line, now)
+            if panel.phases:
+                if panel.current:
+                    panel.current.observe(pending)
+                pending.clear()
             panel.draw(now)
             next_frame = now + 0.1
             if chunk == b"":
