@@ -21,7 +21,14 @@ in
         text = ''
           unset DEVELOPER_DIR SDKROOT TOOLCHAINS
           echo "Setting up Xcode ${version}..."
-          xcodes install ${version} --directory /Applications --update --select --no-superuser
+          (
+            # Keep sign-in and license prompts on the terminal outside the ns log.
+            if [[ -t 0 ]]; then exec >/dev/tty 2>&1; fi
+            xcodes install ${version} --directory /Applications --update --select --no-superuser
+            if [[ -t 0 ]] && ! /usr/bin/xcodebuild -license check >/dev/null 2>&1; then
+              /usr/bin/sudo /usr/bin/xcodebuild -license
+            fi
+          )
           if ! /usr/bin/xcodebuild -checkFirstLaunchStatus; then
             /usr/bin/sudo /usr/bin/xcodebuild -runFirstLaunch
           fi
