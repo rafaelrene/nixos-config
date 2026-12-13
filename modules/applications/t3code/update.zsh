@@ -6,15 +6,17 @@ release_mode=update
 restart=false
 bootstrap=false
 checkout=''
+releases=''
 while (( $# )); do
   case "$1" in
-    --help|-h) print -- "Usage: update-t3code [--restart] [--bootstrap] [--background] [--flake CHECKOUT [--resolve-only | --skip-resolve]]"; exit 0 ;;
+    --help|-h) print -- "Usage: update-t3code [--restart] [--bootstrap] [--background] [--flake CHECKOUT [--resolve-only | --skip-resolve [--releases DIRECTORY]]]"; exit 0 ;;
     --resolve-only|--skip-resolve)
       [[ "$release_mode" == update ]] || exit 2
       release_mode=$1 ;;
     --restart) restart=true ;;
     --bootstrap) bootstrap=true ;;
     --background) update_background=true ;;
+    --releases) releases=${2:?Missing release directory}; shift ;;
     --flake)
       (( $# >= 2 )) || { print -u2 -- "--flake requires a checkout."; exit 2; }
       checkout=$2; shift ;;
@@ -24,6 +26,10 @@ while (( $# )); do
 done
 if [[ "$release_mode" != update && ( -z "$checkout" || "$bootstrap" == true || "$restart" == true ) ]]; then
   print -u2 -- 'Split release discovery requires --flake without --bootstrap or --restart.'
+  exit 2
+fi
+if [[ -n "$releases" && "$release_mode" != --skip-resolve ]]; then
+  print -u2 -- '--releases requires --skip-resolve.'
   exit 2
 fi
 update_failure_marker="$state/failure-notified"
@@ -50,12 +56,15 @@ update() {
     print -- "$discovery"
     if [[ "$release_mode" == --resolve-only ]]; then return 0; fi
   fi
-  print -- "T3 Code: building the matching Nix server and desktop..."
   previous=$(readlink -f "$staged" 2>/dev/null) || previous=''
   mkdir -p "$base" || return
-  # Retain a GC root while the lifecycle waits to promote under its activation lock.
-  update_step 'building the server and desktop' nix build --print-build-logs --out-link "$base/.t3code-build" "${build_options[@]}" "$build_source#$output" || return
-  generation=$(readlink -f "$base/.t3code-build") || return
+  if [[ -n "$releases" ]]; then
+    generation=$(readlink -e "$releases/t3code") || return
+  else
+    # Retain a GC root while the lifecycle waits to promote under its activation lock.
+    update_step 'building the server and desktop' nix build --print-build-logs --out-link "$base/.t3code-build" "${build_options[@]}" "$build_source#$output" || return
+    generation=$(readlink -f "$base/.t3code-build") || return
+  fi
   if [[ "$generation" == "$previous" ]]; then
     print -- "T3 Code: server and desktop are already staged."
     changed=false

@@ -68,14 +68,36 @@ if ! update_step 'syncing the frontend-design skill' zsh -f "$skill_updater" "$c
 fi
 update_phase='staging application releases'
 agent_updaters=("${(@f)$(jq -r '.agents[]' <<<"$targets")}")
-for agent_updater in "${agent_updaters[@]}"; do
-  [[ -n "$agent_updater" ]] || continue
-  start_update "staging ${agent_updater:t}" "$agent_updater" --stage --flake "$checkout"
-done
-if [[ -n "$t3_updater" ]]; then
-  start_update 'staging the official T3 nightly' "$t3_updater" --skip-resolve --flake "$checkout"
-fi
-wait_updates
+release_output=$(jq -r '.releases // empty' <<<"$targets")
+staging=$(mktemp -d)
+stage_release() {
+  local label=$1
+  shift
+  if [[ -n "$releases" ]]; then
+    start_update "$label" "$@" --flake "$checkout" --releases "$releases"
+  elif ! update_step "$label" "$@" --flake "$checkout"; then
+    failures+=("$label")
+  fi
+}
+{
+  # Let Nix parallelize builds in one evaluation. Retry separately on older checkouts or partial failures.
+  releases=''
+  if [[ -n "$release_output" && ( -n "$t3_updater" || ( -z "$t3_pid" && -n "${agent_updaters[1]-}" ) ) ]] &&
+    update_step 'building application releases' nix build --keep-going --no-write-lock-file --no-accept-flake-config \
+      --out-link "$staging/releases" "$checkout#$release_output"; then
+    releases="$staging/releases"
+  fi
+  for agent_updater in "${agent_updaters[@]}"; do
+    [[ -n "$agent_updater" ]] || continue
+    stage_release "staging ${agent_updater:t}" "$agent_updater" --stage
+  done
+  if [[ -n "$t3_updater" ]]; then
+    stage_release 'staging the official T3 nightly' "$t3_updater" --skip-resolve
+  fi
+  wait_updates
+} always {
+  rm -rf -- "$staging"
+}
 if (( ${#failures} )); then
   update_failure="Inputs refreshed. Failed: ${(j:, :)failures}. Other independent stages were attempted."
   exit 10

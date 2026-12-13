@@ -14,19 +14,23 @@ let
       notify = features.updates.notify { inherit pkgs; };
       home = config.users.users.${config.workstation.user}.home;
       state = "${home}/.local/state/nix-updates";
+      system = if pkgs.stdenv.hostPlatform.isDarwin then "darwin" else "nixos";
+      build = config.system.build;
+      agents = lib.filterAttrs (_: package: package != null) {
+        codex = build.codexUpdater or null;
+        claude-code = build.claudeUpdater or null;
+        antigravity-cli = build.antigravityUpdater or null;
+      };
+      releaseNames = lib.attrNames agents ++ lib.optional (build ? t3codeUpdater) "t3code";
       stageSettings = pkgs.writeText "nix-update-targets.json" (
         builtins.toJSON {
-          agents =
-            lib.optional (config.system.build ? codexUpdater) (lib.getExe config.system.build.codexUpdater)
-            ++ lib.optional (config.system.build ? claudeUpdater) (lib.getExe config.system.build.claudeUpdater)
-            ++ lib.optional (config.system.build ? antigravityUpdater) (
-              lib.getExe config.system.build.antigravityUpdater
-            );
+          agents = map lib.getExe (lib.attrValues agents);
+          releases = "${system}Configurations.${config.networking.hostName}.config.system.build.updateReleases";
           t3 =
-            if config.system.build ? t3codeUpdater then
+            if build ? t3codeUpdater then
               {
-                stage = lib.getExe config.system.build.t3codeUpdater;
-                activate = lib.getExe config.system.build.t3codeActivator;
+                stage = lib.getExe build.t3codeUpdater;
+                activate = lib.getExe build.t3codeActivator;
               }
             else
               null;
@@ -77,6 +81,7 @@ let
     in
     {
       system.build.ns = switch;
+      system.build.updateReleases = pkgs.linkFarm "nix-update-releases" (lib.getAttrs releaseNames build);
       environment.etc."nix-update-targets.json".source = stageSettings;
       environment.systemPackages = [
         updater
