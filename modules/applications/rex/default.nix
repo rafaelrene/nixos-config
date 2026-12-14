@@ -127,6 +127,9 @@ in
         config = {
           environment.systemPackages = [ package ];
           workstation.stateAliases.".local/state/rex" = "Library/Application Support/rex";
+          services.skhd.skhdConfig = lib.mkIf config.services.skhd.enable ''
+            alt - return : ${lib.getExe terminal}
+          '';
           environment.variables.TERMINAL = lib.mkIf config.workstation.rex.defaultTerminal (
             lib.getExe terminal
           );
