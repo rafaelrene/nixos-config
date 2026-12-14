@@ -15,12 +15,41 @@ local eslint_root = util.root_pattern(
   ".eslintrc.yml"
 )
 
-local function get_eslint_root(fname, filetype)
-  if filetype == "markdown" or filetype == "markdown.mdx" then
-    return eslint_root(fname)
+local function get_eslint_root(bufnr, on_dir)
+  local root = eslint_root(vim.api.nvim_buf_get_name(bufnr))
+  local filetype = vim.bo[bufnr].filetype
+  if not root and filetype ~= "markdown" and filetype ~= "markdown.mdx" then
+    root = vim.fs.root(bufnr, ".git")
   end
 
-  return eslint_root(fname) or vim.fs.dirname(vim.fs.find(".git", { path = fname, upward = true })[1])
+  if root then
+    on_dir(root)
+  end
+end
+
+-- Start after LazyVim's pre-write hook so Conform tracks changes from the saved buffer.
+local function format_eslint(bufnr)
+  local saving = vim.fn.expand("<abuf>") == tostring(bufnr)
+  vim.schedule(function()
+    if not vim.api.nvim_buf_is_loaded(bufnr) or (saving and vim.bo[bufnr].modified) then
+      return
+    end
+
+    vim.api.nvim_buf_call(bufnr, function()
+      require("conform").format({
+        bufnr = bufnr,
+        async = true,
+        name = "eslint",
+        lsp_format = "first",
+      }, function(err, edited)
+        if saving and not err and edited then
+          vim.api.nvim_buf_call(bufnr, function()
+            vim.cmd("silent noautocmd update")
+          end)
+        end
+      end)
+    end)
+  end)
 end
 
 local function get_tsc_root(bufnr, on_dir)
@@ -87,12 +116,7 @@ return {
             "svelte",
           },
         },
-        eslint = {
-          settings = {
-            -- helps eslint find the eslintrc when it's placed in a subfolder instead of the cwd root
-            workingDirectory = { mode = "auto" },
-          },
-        },
+        eslint = { root_dir = get_eslint_root },
         gopls = {
           settings = {
             gopls = {
@@ -131,44 +155,17 @@ return {
           -- end workaround
         end,
         eslint = function(_, opts)
-          local filetypes = vim.list_extend(
+          opts.filetypes = vim.list_extend(
             vim.deepcopy(opts.filetypes or vim.lsp.config.eslint.filetypes),
             { "markdown", "markdown.mdx" }
           )
 
-          vim.lsp.config(
-            "eslint",
-            vim.tbl_deep_extend("force", opts, {
-              filetypes = filetypes,
-              root_dir = function(bufnr, on_dir)
-                local fname = vim.api.nvim_buf_get_name(bufnr)
-                local root = get_eslint_root(fname, vim.bo[bufnr].filetype)
-
-                if root then
-                  on_dir(root)
-                end
-              end,
-            })
-          )
-          vim.lsp.enable("eslint")
-
-          require("snacks").util.lsp.on(function(_, client)
-            if client.name == "eslint" then
-              client.server_capabilities.documentFormattingProvider = true
-            elseif client.name == "tsserver" then
-              client.server_capabilities.documentFormattingProvider = false
-            end
-          end)
-
-          vim.api.nvim_create_autocmd("BufWritePre", {
-            callback = function(event)
-              if util.get_active_client_by_name(event.buf, "eslint") then
-                vim.cmd("LspEslintFixAll")
-              end
-            end,
-          })
-
-          return true
+          LazyVim.format.register(LazyVim.lsp.formatter({
+            name = "ESLint + Conform",
+            priority = 250,
+            filter = "eslint",
+            format = format_eslint,
+          }))
         end,
       },
     },
