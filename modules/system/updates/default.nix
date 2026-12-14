@@ -29,6 +29,7 @@ let
         builtins.toJSON {
           agents = map lib.getExe (lib.attrValues agents);
           xcode = if build ? xcodeSetup then lib.getExe build.xcodeSetup else null;
+          unreal = if build ? unrealSetup then lib.getExe build.unrealSetup else null;
           releases = "${configuration}.config.system.build.updateReleases";
           t3 =
             if build ? t3codeUpdater then
@@ -98,6 +99,7 @@ let
           inherit host;
           system_label = if darwin then "nix-darwin" else "NixOS";
           has_xcode = lib.boolToString (build ? xcodeSetup);
+          has_unreal = lib.boolToString (build ? unrealSetup);
           checkout = config.workstation.checkout;
           rebuild = lib.getExe rebuild;
           github_auth = lib.getExe githubAuth;
