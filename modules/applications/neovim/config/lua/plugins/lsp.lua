@@ -52,17 +52,49 @@ local function format_eslint(bufnr)
   end)
 end
 
-local function get_tsc_root(bufnr, on_dir)
-  local root_markers = { { "package-lock.json", "yarn.lock", "pnpm-lock.yaml", "bun.lockb", "bun.lock" }, { ".git" } }
+-- A deno.json alone may only configure dependency downloads. Nested lockfiles can still use the workspace SDK.
+local function typescript_project(bufnr)
   local deno_root = vim.fs.root(bufnr, { "deno.json", "deno.jsonc" })
   local deno_lock_root = vim.fs.root(bufnr, { "deno.lock" })
-  local project_root = vim.fs.root(bufnr, root_markers)
 
   if deno_lock_root and (not deno_root or #deno_lock_root >= #deno_root) then
     return
   end
 
-  on_dir(project_root or vim.fn.getcwd())
+  local filename = vim.api.nvim_buf_get_name(bufnr)
+  local workspace = vim.fs.root(bufnr, {
+    { "pnpm-workspace.yaml", ".git" },
+    { "package-lock.json", "yarn.lock", "pnpm-lock.yaml", "bun.lockb", "bun.lock" },
+  })
+  for dir in vim.fs.parents(filename) do
+    local sdk = vim.uv.fs_realpath(dir .. "/node_modules/typescript")
+    if sdk then
+      local shared = workspace and sdk == vim.uv.fs_realpath(workspace .. "/node_modules/typescript")
+      local server = vim.uv.fs_stat(sdk .. "/lib/tsserver.js") and "vtsls" or "tsc"
+      return server, shared and workspace or dir
+    end
+    if dir == workspace then
+      break
+    end
+  end
+  return "tsc", workspace or vim.fs.dirname(filename)
+end
+
+local function typescript_root(server)
+  return function(bufnr, on_dir)
+    local selected, root = typescript_project(bufnr)
+    if selected == server then
+      on_dir(root)
+    end
+  end
+end
+
+local function start_tsc(dispatchers, config)
+  local compiler = config.root_dir .. "/node_modules/typescript/bin/tsc"
+  if vim.fn.executable(compiler) == 0 then
+    compiler = vim.env.MASON .. "/bin/tsc"
+  end
+  return vim.lsp.rpc.start({ compiler, "--lsp", "--stdio" }, dispatchers)
 end
 
 return {
@@ -79,19 +111,15 @@ return {
     "neovim/nvim-lspconfig",
     opts = {
       servers = {
-        tsserver = {
-          enable = false,
-        },
-        ts_ls = {
-          enable = false,
-        },
         tsc = {
-          -- Use Mason's native compiler; deno.json may only configure dependency downloads.
-          cmd = { "tsc", "--lsp", "--stdio" },
-          root_dir = get_tsc_root,
+          cmd = start_tsc,
+          root_dir = typescript_root("tsc"),
         },
         vtsls = {
+          enabled = true,
+          root_dir = typescript_root("vtsls"),
           settings = {
+            vtsls = { autoUseWorkspaceTsdk = true },
             typescript = {
               preferGoToSourceDefinition = true,
             },
