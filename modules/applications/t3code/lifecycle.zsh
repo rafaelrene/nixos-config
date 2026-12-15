@@ -105,8 +105,8 @@ desktop_current() {
 server_pid() {
   local result
   if [[ "$darwin" == true ]]; then
-    result=$("$serviceCommand" list org.nixos.t3code) || return 1
-    print -r -- "$result" | jq -Rsr 'try capture("\"PID\" = (?<pid>[0-9]+);").pid catch "0"'
+    result=$("$serviceCommand" print "gui/$(id -u)/org.nixos.t3code") || return 1
+    print -r -- "$result" | jq -Rsr 'try capture("(?m)^\\s*pid = (?<pid>[0-9]+)\\s*$").pid catch "0"'
   else
     "$serviceCommand" --user show t3code.service --property MainPID --value
   fi
@@ -132,7 +132,7 @@ healthy() {
   jq -e --arg version "$version" '.serverVersion == $version' <<<"$descriptor" >/dev/null
 }
 wait_ready() {
-  local target=$1 deadline=$(( SECONDS + 30 ))
+  local target=$1 deadline=$(( SECONDS + 300 ))
   while (( SECONDS < deadline )); do
     if healthy "$target"; then return; fi
     sleep 0.2 || return
@@ -151,24 +151,24 @@ wait_stopped() {
   fail 'T3 Code did not stop. The active profile is unchanged; inspect the server logs before retrying t3-activate.'
 }
 request() {
-  local rollback=$1 name=t3code-restart service result pid exit_status deadline=$(( SECONDS + 240 ))
+  local rollback=$1 name=t3code-restart service result pid exit_status deadline=$(( SECONDS + 900 ))
   [[ "$rollback" != true ]] || name=t3code-rollback
   print -- 'T3 Code: waiting for coordinated activation...'
   if [[ "$darwin" == true ]]; then
     service="gui/$(id -u)/org.nixos.$name"
     run "$serviceCommand" kickstart -p "$service" >/dev/null || return
     while (( SECONDS < deadline )); do
-      result=$("$serviceCommand" list "org.nixos.$name" 2>&1) || { fail "Cannot inspect T3 Code activation: $result"; return; }
-      pid=$(print -r -- "$result" | jq -Rsr 'try capture("\"PID\" = (?<pid>[0-9]+);").pid catch ""') || return
+      result=$("$serviceCommand" print "$service" 2>&1) || { fail "Cannot inspect T3 Code activation: $result"; return; }
+      pid=$(print -r -- "$result" | jq -Rsr 'try capture("(?m)^\\s*pid = (?<pid>[0-9]+)\\s*$").pid catch ""') || return
       if [[ -z "$pid" ]]; then
-        exit_status=$(print -r -- "$result" | jq -Rser 'capture("\"LastExitStatus\" = (?<code>-?[0-9]+);").code') || return
+        exit_status=$(print -r -- "$result" | jq -Rser 'capture("(?m)^\\s*last exit code = (?<code>-?[0-9]+)\\s*$").code') || return
         if [[ "$exit_status" != 0 ]]; then fail "T3 Code activation failed. See $home/.local/state/nix-darwin/t3code-activation.log."; return; fi
         print -- 'T3 Code: activation completed.'
         return
       fi
       sleep 0.2 || return
     done
-    fail 'T3 Code activation is still running after four minutes. Inspect the activation log.'
+    fail 'T3 Code activation is still running after fifteen minutes. Inspect the activation log.'
   else
     run "$serviceCommand" --user start "$name.service" || return
     print -- 'T3 Code: activation completed.'
