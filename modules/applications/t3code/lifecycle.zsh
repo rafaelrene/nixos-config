@@ -74,8 +74,9 @@ desktop_processes() {
   uid=$(id -u) || return
   names=$("$processCommand" -wwaxo pid=,ppid=,uid=,comm=) || return
   arguments=$("$processCommand" -wwaxo pid=,args=) || return
-  jq -cn --arg names "$names" --arg arguments "$arguments" --argjson uid "$uid" \
+  printf '%s\0%s' "$names" "$arguments" | jq -Rsc --argjson uid "$uid" \
     --arg profile "$profile" --arg app "$desktopApp" --arg retained "$home/Applications/.T3 Code.next.app" --argjson darwin "$darwin" '
+    split("\u0000") as [$names, $arguments] |
     ($arguments | split("\n") | map(try capture("^\\s*(?<pid>[0-9]+)\\s+(?<command>.*)$") catch empty)
       | map({key: .pid, value: .command}) | from_entries) as $commands |
     [$names | split("\n")[] | try capture("^\\s*(?<pid>[0-9]+)\\s+(?<ppid>[0-9]+)\\s+(?<uid>[0-9]+)\\s+(?<name>.*)$") catch empty |
@@ -111,10 +112,9 @@ server_pid() {
     "$serviceCommand" --user show t3code.service --property MainPID --value
   fi
 }
-healthy() {
-  local target=$1 running pid listener descriptor version executable configuration
+server_running() {
+  local target=$1 pid=$2 running executable configuration
   running=$(cat "$state/running.json" 2>/dev/null) || return 1
-  pid=$(server_pid) || return 1
   jq -e --arg pid "$pid" '(.pid | tostring) == $pid' <<<"$running" >/dev/null || return 1
   configuration=$(readlink -f "$serverConfiguration") || return 1
   if ! jq -e --arg generation "$target" --arg configuration "$configuration" \
@@ -125,6 +125,11 @@ healthy() {
     executable=$("$processCommand" -p "$pid" -o comm=) || return 1
     [[ "$executable" == "${profile}-executables/bin/"* ]] || return 1
   fi
+}
+healthy() {
+  local target=$1 pid listener descriptor version
+  pid=$(server_pid) || return 1
+  server_running "$target" "$pid" || return 1
   listener=$(lsof -nP -a -p "$pid" -iTCP:3773 -sTCP:LISTEN -t) || return 1
   [[ "$listener" == "$pid" ]] || return 1
   descriptor=$(curl --fail --silent --max-time 2 "$healthUrl") || return 1
@@ -269,9 +274,9 @@ start_server() {
     run "$serviceCommand" --user start t3code.service
   fi
 }
-# Both activation and recovery use the same ordered runtime operations.
+# Once the new server starts it can commit migrations the previous release cannot read.
 apply_generation() {
-  local target=$1 reopen=$2 version=${3-} processes remaining
+  local target=$1 version=${2-} processes remaining
   processes=$(desktop_processes) || return
   stop_desktops "$processes" || return
   remaining=$(desktop_processes) || return
@@ -284,7 +289,10 @@ apply_generation() {
     run nix build --no-link --profile "$profile" "$target" || return
   fi
   desktop_action install "$target" || return
-  start_server || return
+  start_server
+}
+finish_generation() {
+  local target=$1 reopen=$2
   wait_ready "$target" || return
   desktop_action dock "$target" || return
   if [[ "$reopen" == true ]]; then launch || return; fi
@@ -299,11 +307,20 @@ recover() {
   print -- 'T3 Code: restoring the previous release after an incomplete activation...'
   # Old journals have no generation number. Nix can still restore their store path.
   desktop_action prepare "$old" || return
-  apply_generation "$old" "$reopen" "$version" || return
+  apply_generation "$old" "$version" || return
+  finish_generation "$old" "$reopen" || return
   stage_generation "$old" || return
   if [[ "$target" != "$old" ]]; then block "$target" || return; fi
   clear_journal || return
   print -- 'T3 Code: the previous release is running. Database files were left untouched.'
+}
+restore_after_failure() {
+  local reason=${failure:-'A lifecycle command failed'}
+  if ! recover; then
+    fail "Activation failed: $reason Recovery also failed: ${failure:-A lifecycle command failed}. The previous release and recovery journal are retained; retry t3-activate."
+    return
+  fi
+  fail "Activation failed: $reason The previous release was restored."
 }
 can_keep_running() {
   local old=$1 target=$2 rollback=$3
@@ -312,7 +329,7 @@ can_keep_running() {
     "$old/share/darwin-identity/manifest.json" -ef "$target/share/darwin-identity/manifest.json" ]]
 }
 activate() {
-  local rollback=$1 old target old_version target_version='' processes clients clients_current=true reopen=false activation_failure
+  local rollback=$1 old target old_version target_version='' processes clients clients_current=true reopen=${2:-false}
   old=$(active) || return
   update_phase='checking the staged release and active server'
   if [[ "$rollback" == true ]]; then
@@ -330,6 +347,9 @@ activate() {
     if [[ "$(jq 'length' <<<"$clients")" != 1 ]]; then clients_current=false
     elif ! desktop_current "$(jq -r '.[0].pid' <<<"$clients")" "$target"; then clients_current=false; fi
   fi
+  if [[ -e "$state/activation.json" && "$old" == "$target" ]] && server_running "$target" "$(server_pid)"; then
+    wait_ready "$target" || return
+  fi
   if [[ "$clients_current" == true ]] && can_keep_running "$old" "$target" "$rollback" &&
     healthy "$target" && app_current "$target"; then
     install_executables "$target" || return
@@ -338,6 +358,8 @@ activate() {
       run nix build --no-link --profile "$profile" "$target" || return
     fi
     desktop_action dock "$target" || return
+    if [[ "$reopen" == true && "$clients" == '[]' ]]; then launch || return; fi
+    if [[ -e "$state/activation.json" ]]; then clear_journal || return; fi
     print -- 'T3 Code: the active server and desktop are current.'
     return
   fi
@@ -350,11 +372,14 @@ activate() {
   old_version=$(profile_version) || return
   run nix build --out-link "$state/recovery" "$old" || return
   [[ "$clients" == '[]' ]] || reopen=true
-  save_state activation.json "$(jq -cn --arg previous "$old" --arg previousVersion "$old_version" --arg target "$target" --argjson reopen "$reopen" '{previous: $previous, previousVersion: $previousVersion, target: $target, reopen: $reopen}')" || return
-  if ! apply_generation "$target" "$reopen" "$target_version"; then
-    activation_failure=${failure:-'A lifecycle command failed'}
-    if ! recover; then fail "Activation failed: $activation_failure. Recovery also failed: ${failure:-A lifecycle command failed}. The previous release and recovery journal are retained; retry t3-activate."; return; fi
-    fail "Activation failed: $activation_failure. The previous release was restored."
+  save_state activation.json "$(jq -cn --arg previous "$old" --arg previousVersion "$old_version" --arg target "$target" --argjson reopen "$reopen" --argjson rollback "$rollback" '$ARGS.named')" || return
+  if ! apply_generation "$target" "$target_version"; then
+    restore_after_failure
+    return
+  fi
+  if ! finish_generation "$target" "$reopen"; then
+    [[ "$rollback" == true ]] || return 1
+    restore_after_failure
     return
   fi
   if [[ "$rollback" == true ]]; then
@@ -390,11 +415,19 @@ perform() {
     request) request false ;;
     request-rollback) request true ;;
     activate|rollback|launch)
-      if [[ -e "$state/activation.json" ]]; then recover || return; fi
+      local reopen=false
+      if [[ -e "$state/activation.json" ]]; then
+        if jq -e '.rollback' "$state/activation.json" >/dev/null; then
+          recover || return
+        else
+          reopen=$(jq -r '.reopen' "$state/activation.json") || return
+          if [[ "$action" == launch ]]; then activate false || return; fi
+        fi
+      fi
       case "$action" in
         launch) launch "$@" ;;
-        activate) activate false ;;
-        rollback) activate true ;;
+        activate) activate false "$reopen" ;;
+        rollback) activate true "$reopen" ;;
       esac
       ;;
     *) fail "Unknown T3 Code lifecycle action: $action" ;;

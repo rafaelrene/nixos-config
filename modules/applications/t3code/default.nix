@@ -329,7 +329,7 @@ in
               serviceConfig = {
                 Type = "oneshot";
                 ExecStart = "${lib.getExe lifecycle} activate";
-                TimeoutStartSec = "5min";
+                TimeoutStartSec = "15min";
               };
             };
             t3code-rollback = {
@@ -338,7 +338,7 @@ in
               serviceConfig = {
                 Type = "oneshot";
                 ExecStart = "${lib.getExe lifecycle} rollback";
-                TimeoutStartSec = "5min";
+                TimeoutStartSec = "15min";
               };
             };
           };
