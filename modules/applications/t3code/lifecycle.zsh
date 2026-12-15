@@ -137,7 +137,7 @@ healthy() {
   jq -e --arg version "$version" '.serverVersion == $version' <<<"$descriptor" >/dev/null
 }
 wait_ready() {
-  local target=$1 deadline=$(( SECONDS + 300 ))
+  local target=$1 deadline=$(( SECONDS + 180 ))
   while (( SECONDS < deadline )); do
     if healthy "$target"; then return; fi
     sleep 0.2 || return
