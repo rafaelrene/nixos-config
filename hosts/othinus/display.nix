@@ -20,26 +20,12 @@ in
           config.programs.niri.package
           pkgs.brightnessctl
           pkgs.coreutils
+          pkgs.drm_info
+          pkgs.jq
           pkgs.systemd
+          pkgs.wl-gammactl
         ];
-        text = ''
-          for _attempt in {1..3}; do
-            niri msg action power-on-monitors
-            for _poll in {1..20}; do
-              for dpms in /sys/class/drm/card*-eDP-1/dpms; do
-                if [[ -r "$dpms" && "$(< "$dpms")" == On ]]; then
-                  systemctl --user stop display-dimming.service
-                  brightnessctl --class=backlight set 100%
-                  exit 0
-                fi
-              done
-              sleep 0.1
-            done
-            niri msg action power-off-monitors
-          done
-          echo "Internal display did not power on" >&2
-          exit 1
-        '';
+        text = builtins.readFile ./wake-display.sh;
       };
       batteryRefreshRate = pkgs.writeShellApplication {
         name = "niri-battery-refresh-rate";
