@@ -7,6 +7,17 @@ instructions can override; flag if a rule here fights the task.
   obvious. Don't preserve or invent complexity.
 - Clarify intent and constraints when they aren't yet shared.
 
+## Machines
+
+- `proserpina` is my work laptop. Move work-related tasks there unless I
+  explicitly say otherwise.
+- `nephtys` is my personal Mac mini and `othinus` is my personal NixOS machine.
+  Use either freely at any time.
+- From 03:00 to 08:00 (Europe/Bratislava), you can also use `proserpina`
+  freely for other tasks.
+- Outside that window, get my explicit permission before doing anything on
+  `proserpina` that might interrupt me, even for work-related tasks.
+
 ## Coding
 
 - Follow YAGNI and measure twice, cut once; check existing tools before adding
