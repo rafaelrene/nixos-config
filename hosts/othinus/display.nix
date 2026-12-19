@@ -14,40 +14,17 @@ in
     let
       user = config.workstation.user;
       displayResolution = config.workstation.niri.displayResolution;
-      sleepDisplay = pkgs.writeShellApplication {
-        name = "sleep-display";
-        runtimeInputs = [
-          config.programs.niri.package
-          pkgs.brightnessctl
-        ];
-        text = ''
-          brightnessctl --class=backlight --min-value=0 set 0
-          niri msg action power-off-monitors
-        '';
-      };
-      wakeDisplay = pkgs.writeShellApplication {
-        name = "wake-display";
+      display = pkgs.writeShellApplication {
+        name = "othinus-display";
         runtimeInputs = [
           config.programs.niri.package
           pkgs.brightnessctl
           pkgs.coreutils
+          pkgs.systemd
+          pkgs.zsh
         ];
         text = ''
-          for _attempt in {1..3}; do
-            niri msg action power-on-monitors
-            for _poll in {1..20}; do
-              for dpms in /sys/class/drm/card*-eDP-1/dpms; do
-                if [[ -r "$dpms" && "$(< "$dpms")" == On ]]; then
-                  brightnessctl --class=backlight set 100%
-                  exit 0
-                fi
-              done
-              sleep 0.1
-            done
-            niri msg action power-off-monitors
-          done
-          echo "Internal display did not power on" >&2
-          exit 1
+          exec ${lib.getExe pkgs.zsh} -f ${./display.zsh} "$@"
         '';
       };
       batteryRefreshRate = pkgs.writeShellApplication {
@@ -80,8 +57,8 @@ in
           }
         '';
         extraBinds = ''
-          XF86MonBrightnessUp allow-when-locked=true repeat=false { spawn "${lib.getExe wakeDisplay}"; }
-          XF86MonBrightnessDown allow-when-locked=true repeat=false { spawn "${lib.getExe sleepDisplay}"; }
+          XF86MonBrightnessUp allow-when-locked=true allow-inhibiting=false repeat=false { spawn "${lib.getExe display}" "on"; }
+          XF86MonBrightnessDown allow-when-locked=true allow-inhibiting=false repeat=false { spawn "${lib.getExe display}" "off"; }
         '';
       };
       systemd = {
@@ -99,6 +76,17 @@ in
                 RestartSec = 2;
               };
             };
+            display-sleep = {
+              description = "Put the panel back to sleep after unintended wakes";
+              partOf = [ "graphical-session.target" ];
+              after = [ "graphical-session.target" ];
+              unitConfig.ConditionUser = user;
+              serviceConfig = {
+                ExecStart = "${lib.getExe display} watch";
+                Restart = "on-failure";
+                RestartSec = 2;
+              };
+            };
             display-brightness-schedule = {
               description = "Apply the daytime or nighttime display brightness";
               wantedBy = [ "graphical-session.target" ];
@@ -111,18 +99,8 @@ in
                 RestartSec = 5;
                 # The timer runs before login too; display commands need a session.
                 ExecCondition = "${pkgs.systemd}/bin/systemctl --user is-active --quiet graphical-session.target";
+                ExecStart = lib.getExe display;
               };
-              # Check local time so login and missed runs apply the current schedule.
-              script = ''
-                case "$(${pkgs.coreutils}/bin/date +%H)" in
-                  2[1-3]|0[0-9])
-                    ${lib.getExe sleepDisplay}
-                    ;;
-                  *)
-                    ${lib.getExe wakeDisplay}
-                    ;;
-                esac
-              '';
             };
           };
           timers.display-brightness-schedule = {
