@@ -194,8 +194,8 @@ function routePath(route: Route, repo: Repository | undefined): string {
 }
 
 async function main() {
-  const [deletionReview, code, query = ""] = process.argv.slice(2);
-  if (!code || !deletionReview)
+  const [deletionReview, code, worktrees, query = ""] = process.argv.slice(2);
+  if (!code || !deletionReview || !worktrees)
     throw new Error("Use the Zsh pick command to open the workstation picker.");
   const cwd = realpathSync(process.cwd());
   const root = repositoryRoot(cwd);
@@ -221,7 +221,7 @@ async function main() {
           ? action.from
           : undefined;
     if (repo && from) {
-      const path = await createWorktree(repo, from);
+      const path = await createWorktree(repo, from, worktrees);
       if (path) sendToShell("cd", path);
     }
     return;

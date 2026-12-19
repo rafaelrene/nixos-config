@@ -13,6 +13,7 @@ in
       lib,
       pkgs,
       home,
+      worktreesDirectory ? null,
     }:
     let
       agentProfile = "${home}/.local/state/nix/profiles/llm-agents";
@@ -33,35 +34,40 @@ in
         }
       );
       server = pkgs.writeText "t3code-declared-settings.json" (
-        builtins.toJSON {
-          continueThreadsAfterServerUpdate = true;
-          defaultTheme = themes.lunarTear.id;
-          # Reapply the selection when the palette changes, not every restart.
-          defaultThemeSetAt = builtins.hashString "sha256" lunarTearThemeJSON;
-          providerInstances = {
-            codex = {
-              driver = "codex";
-              enabled = true;
-              config = {
-                binaryPath = "${agentProfile}-codex${executableSuffix}/bin/codex";
-                homePath = "${home}/.local/share/codex";
+        builtins.toJSON (
+          {
+            continueThreadsAfterServerUpdate = true;
+            defaultTheme = themes.lunarTear.id;
+            # Reapply the selection when the palette changes, not every restart.
+            defaultThemeSetAt = builtins.hashString "sha256" lunarTearThemeJSON;
+            providerInstances = {
+              codex = {
+                driver = "codex";
+                enabled = true;
+                config = {
+                  binaryPath = "${agentProfile}-codex${executableSuffix}/bin/codex";
+                  homePath = "${home}/.local/share/codex";
+                };
+              };
+              claudeAgent = {
+                driver = "claudeAgent";
+                enabled = true;
+                config = {
+                  binaryPath = "${agentProfile}-claude-code${executableSuffix}/bin/claude";
+                  homePath = "${home}/.local/share/claude";
+                };
+              };
+              antigravity = {
+                driver = "antigravity";
+                enabled = true;
+                config.binaryPath = "${agentProfile}-antigravity-cli${executableSuffix}/bin/agy";
               };
             };
-            claudeAgent = {
-              driver = "claudeAgent";
-              enabled = true;
-              config = {
-                binaryPath = "${agentProfile}-claude-code${executableSuffix}/bin/claude";
-                homePath = "${home}/.local/share/claude";
-              };
-            };
-            antigravity = {
-              driver = "antigravity";
-              enabled = true;
-              config.binaryPath = "${agentProfile}-antigravity-cli${executableSuffix}/bin/agy";
-            };
-          };
-        }
+          }
+          // lib.optionalAttrs (worktreesDirectory != null) {
+            inherit worktreesDirectory;
+          }
+        )
       );
     in
     {
