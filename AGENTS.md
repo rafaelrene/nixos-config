@@ -16,6 +16,10 @@ See [README.md](README.md) for the project introduction and overview of features
 - Convenience of use is number one priority
 - Prioritize nix options, then application-native configuration and lastly,
   only fallback to scripts when needed
+- Do not patch upstream packages, app bundles, or scripts (`substituteInPlace`,
+  `postPatch`, diff patches, etc.) by default. Only add a patch with explicit
+  user approval, and never use brittle string-replacement patches (especially
+  against rolling, preview, or canary inputs).
 - Keep differences between platforms or machines explicit, while keeping
   common parts reusable
 - Preserve live editing of Git, Ghostty, Neovim, and agent configuration
@@ -79,8 +83,17 @@ nix eval --raw .#darwinConfigurations.nephtys.system.drvPath
 nix build --no-link .#darwinConfigurations.nephtys.system
 ```
 
-If you need me to activate a system with sudo give me command with
-absolute path so I can copy paste it into terminal regardless of where I am:
+Build-only checks do not finish verification. Live activation with `ns` (or
+`ns -u` when inputs, upgraders, or package refreshes are involved) is a
+mandatory verification gate on all affected machines (`othinus`, `nephtys`, and
+`Proserpina`):
+
+- Activate directly on `othinus` and `nephtys` using a temporary checkout of
+  the exact commit.
+- On `Proserpina`, respect the interruption window and hand over the exact
+  copy-paste command with an absolute path when sudo or permission is needed.
+  Do not treat work as done until activation succeeds and the changed behavior
+  is verified:
 
 ```sh
 ns [absolute/path/to/nixos-config-worktree]
