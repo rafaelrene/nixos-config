@@ -17,6 +17,7 @@ in
     }:
     let
       unstable = withSystem pkgs.stdenv.hostPlatform.system ({ unstable, ... }: unstable);
+      # Track canary until a stable release includes native widgets.workspaces.hideInactiveIcons.
       release = lib.findFirst (cask: cask.token == "omniwm@canary") (throw "OmniWM canary is missing") (
         builtins.fromJSON (builtins.readFile (inputs.current-casks + "/cask.json"))
       );
@@ -54,36 +55,19 @@ in
             reserveLayoutSpace = true;
             systemStatsButton = false;
           };
+          widgets.workspaces.hideInactiveIcons = true;
         };
       };
-      workspacesWidget = pkgs.runCommand "omniwm-workspaces-widget" { } ''
-        source=${package}/Applications/OmniWM.app/Contents/Resources/OmniWM_OmniWM.bundle/Contents/Resources/ShellDefault/widgets/workspaces
-        mkdir -p "$out"
-        cp "$source/"{init,settings}.luau "$out/"
-        substituteInPlace "$out/init.luau" \
-          --replace-fail 'if not m.compact then' 'if not m.compact and workspace.focused then'
-      '';
-      notificationsWidget = pkgs.runCommand "omniwm-notifications-widget" { } ''
-        source=${package}/Applications/OmniWM.app/Contents/Resources/OmniWM_OmniWM.bundle/Contents/Resources/ShellDefault/widgets/notifications
-        mkdir -p "$out"
-        cat "$source/init.luau" ${./notifications-refresh.lua} > "$out/init.luau"
-        cp "$source/settings.luau" "$out/settings.luau"
-      '';
-      mediaWidget = pkgs.runCommand "omniwm-media-widget" { } ''
-        source=${package}/Applications/OmniWM.app/Contents/Resources/OmniWM_OmniWM.bundle/Contents/Resources/ShellDefault/widgets/media
-        mkdir -p "$out"
-        cp "$source/init.luau" "$out/"
-        substituteInPlace "$out/init.luau" \
-          --replace-fail $'        if not ctx.data.bar.style.vertical then\n            props[2] = look.text{ text = m.title, size = 13 * scale, maxWidth = 160 * scale }\n        end\n' ""
-      '';
       installSettings = features.shell.darwinApplication {
         inherit pkgs;
         name = "install-omniwm-settings";
         text = ''
           directory=$1
-          ${pkgs.coreutils}/bin/mkdir -p "$directory/shell/widgets/workspaces"
-          ${pkgs.coreutils}/bin/mkdir -p "$directory/shell/widgets/notifications"
           ${pkgs.coreutils}/bin/mkdir -p "$directory/shell/widgets/media"
+          # Remove previously installed patched widgets so OmniWM uses its built-in widgets.
+          ${pkgs.coreutils}/bin/rm -rf \
+            "$directory/shell/widgets/workspaces" \
+            "$directory/shell/widgets/notifications"
           install_file() {
             source=$1
             destination=$2
@@ -96,11 +80,7 @@ in
           }
           install_file ${settingsFile} "$directory/settings.luau"
           install_file ${shellFile} "$directory/shell/shell.luau"
-          install_file ${workspacesWidget}/init.luau "$directory/shell/widgets/workspaces/init.luau"
-          install_file ${workspacesWidget}/settings.luau "$directory/shell/widgets/workspaces/settings.luau"
-          install_file ${notificationsWidget}/init.luau "$directory/shell/widgets/notifications/init.luau"
-          install_file ${notificationsWidget}/settings.luau "$directory/shell/widgets/notifications/settings.luau"
-          install_file ${mediaWidget}/init.luau "$directory/shell/widgets/media/init.luau"
+          install_file ${./media-widget.luau} "$directory/shell/widgets/media/init.luau"
         '';
       };
       # IDs in com.apple.symbolichotkeys.
@@ -133,9 +113,7 @@ in
           OMNIWM_PACKAGE = toString package;
           OMNIWM_SETTINGS = toString settingsFile;
           OMNIWM_SHELL = toString shellFile;
-          OMNIWM_WORKSPACES_WIDGET = toString workspacesWidget;
-          OMNIWM_NOTIFICATIONS_WIDGET = toString notificationsWidget;
-          OMNIWM_MEDIA_WIDGET = toString mediaWidget;
+          OMNIWM_MEDIA_WIDGET = toString ./media-widget.luau;
         };
         RunAtLoad = true;
         KeepAlive.Crashed = true;

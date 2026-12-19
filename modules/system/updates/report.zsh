@@ -86,9 +86,14 @@ interrupt_update() {
 setopt NO_UNSET PIPE_FAIL
 if [[ ${1-} != --run ]]; then
   summary=false
+  watcher=()
   if [[ $1 == --summary ]]; then
     summary=true
     renderer=("$2" "$3")
+    shift 3
+  fi
+  if [[ ${1-} == --watch-password ]]; then
+    watcher=("$2" "$3")
     shift 3
   fi
   update_title=$1
@@ -110,6 +115,9 @@ if [[ ${1-} != --run ]]; then
     trap 'interrupt_update 130' INT
     trap 'interrupt_update 143' TERM
     trap 'interrupt_update 129' HUP
+  fi
+  if (( ${#watcher} )) && [[ ${NIX_UPDATE_NOTIFY:-true} == true ]] && { true </dev/tty; } 2>/dev/null; then
+    "${watcher[@]}" "$$" "$update_notify" "${report:+$report/password-notified}" </dev/tty &
   fi
   run=(zsh -f "$0" --run "$report" "$@")
   if $summary && [[ -t 0 && -t 1 && ${TERM-} != dumb ]]; then
@@ -154,6 +162,9 @@ TRAPEXIT() {
   local result=$? message
   # zsh also runs EXIT traps in command substitutions; keep their stdout intact.
   (( ZSH_SUBSHELL == 0 )) || return "$result"
+  if (( $+functions[update_on_exit] )); then
+    update_on_exit "$result" || true
+  fi
   if (( result != 0 )); then
     message=${update_failure:-"Step failed: $update_phase (exit $result)."}
     print -u2 -- "ERROR: $update_title: $message"

@@ -119,10 +119,8 @@ let
           jq
         ];
         text = ''
-          if [[ ''${NIX_UPDATE_NOTIFY:-true} == true ]] && { true </dev/tty; } 2>/dev/null; then
-            ${runtimes.python3} ${./watch-password.py} "$$" ${lib.getExe notify} </dev/tty &
-          fi
           exec ${runtimes.zsh} -f ${./report.zsh} --summary ${runtimes.python3} ${./progress.py} \
+            --watch-password ${runtimes.python3} ${./watch-password.py} \
             'Nix system update' ${lib.escapeShellArg "${state}/ns.log"} ${lib.getExe notify} \
             ${./switch.zsh} ${settings} "$@"
         '';

@@ -16,6 +16,18 @@
       text =
         if darwin then
           ''
+            # Ghostty desktop notifications use its authorized macOS banner permission and focus the tab.
+            if [[ ''${TERM_PROGRAM-} == ghostty ]] && { true >/dev/tty; } 2>/dev/null; then
+              title=$1
+              case "$2" in
+                attention) title="$1 — Password required" ;;
+                error) title="$1 — Failed" ;;
+              esac
+              clean_title=$(printf '%s' "$title" | /usr/bin/tr ';\000-\037\177' ' ')
+              clean_body=$(printf '%s' "$3" | /usr/bin/tr ';\000-\037\177' ' ')
+              printf '\033]777;notify;%s;%s\033\134' "$clean_title" "$clean_body" >/dev/tty
+              exit 0
+            fi
             output=$(/usr/bin/osascript ${./notify.applescript} "$@" 2>&1) || {
               status=$?
               printf '%s\n' "$output" >&2
