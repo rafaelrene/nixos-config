@@ -63,12 +63,11 @@ in
         name = "install-omniwm-settings";
         text = ''
           directory=$1
-          ${pkgs.coreutils}/bin/mkdir -p "$directory/shell"
+          ${pkgs.coreutils}/bin/mkdir -p "$directory/shell/widgets/media"
           # Remove previously installed patched widgets so OmniWM uses its built-in widgets.
           ${pkgs.coreutils}/bin/rm -rf \
             "$directory/shell/widgets/workspaces" \
-            "$directory/shell/widgets/notifications" \
-            "$directory/shell/widgets/media"
+            "$directory/shell/widgets/notifications"
           install_file() {
             source=$1
             destination=$2
@@ -81,6 +80,7 @@ in
           }
           install_file ${settingsFile} "$directory/settings.luau"
           install_file ${shellFile} "$directory/shell/shell.luau"
+          install_file ${./media-widget.luau} "$directory/shell/widgets/media/init.luau"
         '';
       };
       # IDs in com.apple.symbolichotkeys.
@@ -113,6 +113,7 @@ in
           OMNIWM_PACKAGE = toString package;
           OMNIWM_SETTINGS = toString settingsFile;
           OMNIWM_SHELL = toString shellFile;
+          OMNIWM_MEDIA_WIDGET = toString ./media-widget.luau;
         };
         RunAtLoad = true;
         KeepAlive.Crashed = true;
