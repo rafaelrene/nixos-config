@@ -42,7 +42,10 @@ in
           };
         };
 
-        services.fwupd.enable = true;
+        services = {
+          fwupd.enable = true;
+          journald.extraConfig = "SystemMaxUse=1G";
+        };
         environment = {
           localBinInPath = true;
           # Packaged Perl consumers retain their own interpreter dependency.
@@ -51,7 +54,10 @@ in
           ) options.environment.defaultPackages.default;
         };
         systemd.tmpfiles.rules = [
-          "d ${home}/.cache 0700 ${user} ${group} - -"
+          # Override systemd's default 10d cleanup in tmp.conf so /tmp stays bounded.
+          "q /tmp 1777 root root 7d -"
+          # Nested Btrfs subvolume when on Btrfs so /home snapshots skip ephemeral caches.
+          "v ${home}/.cache 0700 ${user} ${group} - -"
           "d ${home}/.config 0700 ${user} ${group} - -"
           "d ${home}/.local 0700 ${user} ${group} - -"
           "d ${home}/.local/bin 0755 ${user} ${group} - -"
