@@ -21,6 +21,7 @@ in
       filen.mountPoint = "/data/filen";
       checkout = "/data/code/nixos-config";
       codeRoot = "/data/code";
+      worktreesRoot = "/data/.t3/worktrees";
     };
     users.users.raf.openssh.authorizedKeys.keyFiles = [
       ../../modules/applications/openssh/othinus.pub
@@ -99,6 +100,9 @@ in
       tmpfiles.rules = [
         "d /data 2775 root storage - -"
         "d /data/code 2775 raf storage - -"
+        # Nested btrfs subvolume so btrbk snapshots of /data exclude ephemeral T3 data.
+        "v /data/.t3 2775 raf storage - -"
+        "d /data/.t3/worktrees 2775 raf storage - -"
       ];
       services = {
         # NetworkManager may restore a connection's WoWLAN preference. Enforce the

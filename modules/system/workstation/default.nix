@@ -15,6 +15,11 @@
           type = lib.types.str;
           description = "Default directory for projects.";
         };
+        worktreesRoot = lib.mkOption {
+          type = lib.types.nullOr lib.types.str;
+          default = null;
+          description = "Optional custom directory for T3 Code and picker git worktrees.";
+        };
       };
     };
     nixos.workstation-options.imports = [

@@ -1,6 +1,5 @@
 import { spawnSync } from "node:child_process";
 import { lstatSync, realpathSync } from "node:fs";
-import { homedir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 
@@ -281,15 +280,12 @@ export function openBranch(repo: Repository, branch: Branch): string {
 export async function createWorktree(
   repo: Repository,
   from: WorktreeBase,
+  worktreesRoot: string,
 ): Promise<string | undefined> {
   if (!from.ref || /^0+$/.test(from.ref)) {
     throw new Error("Commit before creating a worktree.");
   }
-  const directory = join(
-    process.env.T3CODE_HOME || join(homedir(), ".local/share/t3code"),
-    "worktrees",
-    basename(repo.main.path),
-  );
+  const directory = join(worktreesRoot, basename(repo.main.path));
   const input = createInterface({
     input: process.stdin,
     output: process.stderr,

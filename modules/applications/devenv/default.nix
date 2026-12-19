@@ -12,6 +12,7 @@ let
       trustedRoots = [
         "${home}/.local/share/t3code/worktrees"
       ]
+      ++ lib.optional (config.workstation.worktreesRoot != null) config.workstation.worktreesRoot
       # Proserpina's XDG T3 directory aliases existing ~/.t3 state.
       ++ lib.optional pkgs.stdenv.hostPlatform.isDarwin "${home}/.t3/worktrees";
       trustHook = pkgs.writeText "devenv-t3-trust.zsh" (

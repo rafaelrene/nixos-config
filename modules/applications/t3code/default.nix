@@ -103,9 +103,15 @@ in
           libxcb
         ];
         codeRoot = config.workstation.codeRoot;
+        worktreesDirectory = config.workstation.worktreesRoot;
         baseDir = "${home}/.local/share/t3code";
         settings = features.t3code.settings {
-          inherit lib pkgs home;
+          inherit
+            lib
+            pkgs
+            home
+            worktreesDirectory
+            ;
         };
         profile = "${home}/.local/state/nix/profiles/t3code";
         state = "${home}/.local/state/t3code-bundle-updater";
@@ -413,7 +419,15 @@ in
             lifecycle
             ;
         };
-        settings = features.t3code.settings { inherit lib pkgs home; };
+        worktreesDirectory = config.workstation.worktreesRoot;
+        settings = features.t3code.settings {
+          inherit
+            lib
+            pkgs
+            home
+            worktreesDirectory
+            ;
+        };
         run = writeApplication {
           name = "run-t3code";
           runtimeInputs = [

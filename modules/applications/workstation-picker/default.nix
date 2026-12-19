@@ -10,6 +10,12 @@ let
     }:
     let
       runtimes = features.shell.runtimes { inherit pkgs; };
+      home = config.users.users.${config.workstation.user}.home;
+      worktreesRoot =
+        if config.workstation.worktreesRoot != null then
+          config.workstation.worktreesRoot
+        else
+          "${home}/.local/share/t3code/worktrees";
       shellApplication = args: features.shell.application ({ inherit pkgs; } // args);
       node = features.nodejs.package { inherit pkgs; };
       deletionReview = shellApplication {
@@ -37,7 +43,7 @@ let
           openssh
         ];
         text = ''
-          exec ${lib.getExe node} ${./.}/picker.mts ${lib.getExe deletionReview} ${lib.escapeShellArg config.workstation.codeRoot} "$@"
+          exec ${lib.getExe node} ${./.}/picker.mts ${lib.getExe deletionReview} ${lib.escapeShellArg config.workstation.codeRoot} ${lib.escapeShellArg worktreesRoot} "$@"
         '';
       };
     in
