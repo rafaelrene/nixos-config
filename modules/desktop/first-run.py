@@ -14,6 +14,7 @@ PANES = {
     "Accessibility": "Privacy_Accessibility",
     "ScreenCapture": "Privacy_ScreenCapture",
     "Microphone": "Privacy_Microphone",
+    "Camera": "Privacy_Camera",
     "SystemPolicyAppBundles": "Privacy_AppBundles",
     "SystemPolicyAllFiles": "Privacy_AllFiles",
     "SystemPolicyNetworkVolumes": "Privacy_FilesAndFolders",
