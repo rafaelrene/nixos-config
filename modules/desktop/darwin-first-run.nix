@@ -73,6 +73,8 @@ in
             (permission "ScreenCapture" "Shottr" "cc.ffitch.shottr")
             (permission "ScreenCapture" "Gifox" "com.gifox.gifox2")
             (permission "ScreenCapture" "OBS" "com.obsproject.obs-studio")
+            (permission "Microphone" "OBS" "com.obsproject.obs-studio")
+            (permission "Camera" "OBS" "com.obsproject.obs-studio")
             (permission "Accessibility" "RustDesk" "com.carriez.rustdesk")
             (permission "ScreenCapture" "RustDesk" "com.carriez.rustdesk")
           ];

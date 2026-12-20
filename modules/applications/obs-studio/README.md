@@ -3,22 +3,16 @@
 OBS and FFmpeg are selected by both desktop profiles. Linux also includes
 wl-screenrec. macOS already supplies `/usr/sbin/screencapture`.
 
-## OBS setup
+## OBS
 
-Create a `Native demo` profile and scene collection after activation:
+The editable **Recording** profile and scene collection are available on all
+three machines. **Full Display** and **Region** share a display with independent
+framing. **Window** captures a chosen window. All three include system audio,
+a muted microphone and a hidden webcam overlay. The camera is initially
+unselected. Rebuilds preserve local choices.
 
-1. Set both canvas and output to 1920×1080, with 30 fps.
-2. On Niri, add **Window Capture (PipeWire)** and select the app in the portal.
-   On macOS, add **macOS Screen Capture**, select Window Capture, and grant OBS
-   Screen & System Audio Recording permission in System Settings.
-3. Keep the app at its normal desktop-managed size. Use Transform → Fit to Screen
-   to preserve aspect ratio and pad unused space. Crop only irrelevant content;
-   never stretch text or resize the desktop to fit the video.
-4. Record H.264 to MKV, then use File → Remux Recordings to produce MP4.
-   Start with x264 CRF 18, veryfast, or AMD VA-API CQP 18 on Othinus.
-   On Proserpina, use Apple VT H.264 Hardware with the High Quality preset.
-   Hardware settings still need a short recording check in OBS on each machine.
-5. Disable microphone/desktop audio unless the demo needs them.
+The profile records 1080p30 H.264 and stereo AAC in MP4 files under
+`~/Videos` on Othinus and `~/Movies` on both Macs.
 
 ## Agent capture
 
