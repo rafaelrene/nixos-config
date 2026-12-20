@@ -17,6 +17,26 @@
         "type": "github"
       }
     },
+    "ardia-browser": {
+      "inputs": {
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1797785597,
+        "narHash": "sha256-4MT3RXkCIWFHoTVApFR5aTEvju7Yzq+1fpc3glzEXms=",
+        "owner": "ardia-browser",
+        "repo": "ardia",
+        "rev": "8157a06657f9bbb8b977f255442188eab57719d6",
+        "type": "github"
+      },
+      "original": {
+        "owner": "ardia-browser",
+        "repo": "ardia",
+        "type": "github"
+      }
+    },
     "brew-api": {
       "flake": false,
       "locked": {
@@ -577,6 +597,7 @@
     "root": {
       "inputs": {
         "anthropic-skills": "anthropic-skills",
+        "ardia-browser": "ardia-browser",
         "brew-api": "brew-api",
         "brew-nix": "brew-nix",
         "current-casks": "current-casks",

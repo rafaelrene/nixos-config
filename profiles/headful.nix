@@ -7,6 +7,7 @@
       platform-desktop
     ];
     desktop-applications.imports = with (config.features.modulesFor platform); [
+      ardia
       ghostty
       helium
       mongodb-compass
