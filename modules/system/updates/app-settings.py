@@ -110,7 +110,9 @@ def prepare_app(settings):
         return []
     process = settings["process"]
     result = subprocess.run(
-        ["/usr/bin/pgrep", "-i", "-x", process], capture_output=True, check=False
+        [settings.get("pgrep", "/usr/bin/pgrep"), "-i", "-x", process],
+        capture_output=True,
+        check=False,
     )
     if result.returncode == 0:
         raise ValueError(f"Close {process} before rebuilding its managed preferences")
