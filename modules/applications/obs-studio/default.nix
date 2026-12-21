@@ -1,7 +1,17 @@
 { inputs, config, ... }:
 let
   inherit (config) features;
-  recording = import ./_recording.nix;
+  recording =
+    pkgs: home: hostName:
+    let
+      templates = import ./_recording.nix { inherit pkgs home hostName; };
+    in
+    pkgs.writeText "obs-studio.py" ''
+      from functools import partial
+      from runpy import run_path
+
+      prepare = partial(run_path("${./settings.py}")["prepare"], ${builtins.toJSON templates})
+    '';
 in
 {
   flake.modules.nixos.obs-studio =
@@ -14,28 +24,33 @@ in
     let
       user = config.workstation.user;
       inherit (config.users.users.${user}) home group;
-      directory = "${home}/.config/obs-studio";
-      files = recording { inherit pkgs home; };
+      settings = pkgs.writeText "obs-settings.json" (
+        builtins.toJSON [
+          {
+            directory = ".config/obs-studio";
+            process = "(obs|[.]obs-wrapped)";
+            pgrep = "${pkgs.procps}/bin/pgrep";
+            prepare = recording pkgs home config.networking.hostName;
+          }
+        ]
+      );
     in
     {
       # The Linux frontend has no built-in application updater; Nix owns updates.
       programs.obs-studio.enable = true;
-      systemd.tmpfiles.rules =
-        map (path: "d ${path} :0700 :${user} :${group} - -") [
-          "${home}/Videos"
-          directory
-          "${directory}/basic"
-          "${directory}/basic/profiles"
-          "${directory}/basic/profiles/Recording"
-          "${directory}/basic/scenes"
-        ]
-        ++ lib.mapAttrsToList (path: file: "C ${directory}/${path} 0600 ${user} ${group} - ${file}") files;
+      systemd.tmpfiles.rules = [ "d ${home}/Videos :0700 :${user} :${group} - -" ];
+      system.activationScripts.obsRecording = {
+        deps = [ "users" ];
+        text = ''
+          ${pkgs.util-linux}/bin/runuser -u ${lib.escapeShellArg user} -- ${pkgs.python3}/bin/python3 \
+            ${../../system/updates/app-settings.py} ${settings} apply
+        '';
+      };
     };
   flake.modules.darwin.obs-studio =
     { config, pkgs, ... }:
     let
       home = config.users.users.${config.system.primaryUser}.home;
-      files = recording { inherit pkgs home; };
     in
     {
       imports = [
@@ -46,30 +61,7 @@ in
             format = "ini";
             settings.General.EnableAutoUpdates = false;
           };
-          prepare = pkgs.writeText "obs-studio.py" ''
-            import json
-            import subprocess
-            from pathlib import Path
-
-            def prepare(directory, replacement):
-                """Seed editable OBS files once, resolving the Mac's display outside the Nix store."""
-                writes = []
-                for name, template in ${builtins.toJSON files}.items():
-                    path = directory / name
-                    if path.exists():
-                        continue
-                    contents = Path(template).read_text()
-                    if path.suffix == ".json":
-                        collection = json.loads(contents)
-                        display = next(s for s in collection["sources"] if s["name"] == "Display Capture")
-                        display["settings"]["display"] = int(subprocess.check_output([
-                            "/usr/bin/osascript", "-l", "JavaScript", "-e",
-                            'ObjC.import("CoreGraphics"); $.CGMainDisplayID()',
-                        ]))
-                        contents = json.dumps(collection, indent=2)
-                    writes.append(replacement(path, contents))
-                return writes
-          '';
+          prepare = recording pkgs home config.networking.hostName;
         })
       ];
       environment.systemPackages = [

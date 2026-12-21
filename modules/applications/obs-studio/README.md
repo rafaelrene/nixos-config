@@ -7,12 +7,15 @@ wl-screenrec. macOS already supplies `/usr/sbin/screencapture`.
 
 The editable **Recording** profile and scene collection are available on all
 three machines. **Full Display** and **Region** share a display with independent
-framing. **Window** captures a chosen window. All three include system audio,
-a muted microphone and a hidden webcam overlay. The camera is initially
-unselected. Rebuilds preserve local choices.
+framing. **Window** captures a chosen window. All three share system audio
+and a microphone that starts muted. The webcam starts hidden and unselected.
+Rebuilds manage audio routing and filter settings while preserving local
+device selections, framing, faders and mute states.
 
 The profile records 1080p30 H.264 and stereo AAC in MP4 files under
-`~/Videos` on Othinus and `~/Movies` on both Macs.
+`~/Videos` on Othinus and `~/Movies` on both Macs. Track 1 is the full mix,
+track 2 is the compressed and limited microphone, and track 3 is system
+audio with the same automatic ducking heard in the mix.
 
 ## Agent capture
 
