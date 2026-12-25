@@ -1,6 +1,10 @@
 model = "gpt-6.3-astra"
 model_reasoning_effort = "high"
 
+[history]
+# Keep all prompt history entries indefinitely (omit max_bytes so nothing is trimmed).
+persistence = "save-all"
+
 [features]
 # Keep the background daemon disabled for the Nix-managed CLI.
 daemon_auto_start = false
