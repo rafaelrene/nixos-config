@@ -84,6 +84,32 @@ def writable(path, modes):
     os.chmod(path, modes[path] | stat.S_IWUSR)
 
 
+def owner_writable(path):
+    """Restore owner write bits stripped by nix-darwin's read-only rsync copy.
+
+    Root-owned bundles in /Applications/Nix Apps stay unmodifiable by users,
+    while user-owned APFS clones (such as Chromium's code-sign clone) inherit
+    owner write bits so the browser can unlink and clean them up.
+    """
+
+    def visit(location, info):
+        if stat.S_ISLNK(info.st_mode):
+            return
+        if info.st_uid != os.geteuid():
+            raise InstallationError(f"Not an owned physical path: {location}")
+        mode = stat.S_IMODE(info.st_mode)
+        if (stat.S_ISDIR(info.st_mode) or stat.S_ISREG(info.st_mode)) and not (
+            mode & stat.S_IWUSR
+        ):
+            os.chmod(location, mode | stat.S_IWUSR)
+        if stat.S_ISDIR(info.st_mode):
+            with os.scandir(location) as entries:
+                for entry in entries:
+                    visit(entry.path, entry.stat(follow_symlinks=False))
+
+    visit(str(path), path.lstat())
+
+
 def metadata_key(info):
     return [
         info.st_dev,
@@ -1150,13 +1176,34 @@ class Installer:
         record_file = self.state / "applications.json"
         records = read_json(record_file)
         sources = {p.name: p for p in Path(self.manifest["applications"]).glob("*.app")}
-        updated = {name: records[name] for name in current if name in sources}
+        updated = {}
+        migrate_permissions = []
+        for name in current:
+            if name not in sources:
+                continue
+            record = records[name]
+            if record.get("owner_writable") is True:
+                updated[name] = record
+            else:
+                migrate_permissions.append(name)
+
+        def normalize_current(name):
+            destination = installed / name
+            if not stat.S_ISDIR(destination.lstat().st_mode):
+                raise InstallationError(f"Not a physical app bundle: {destination}")
+            owner_writable(destination)
+            verify(destination, deep=True)
+            record = dict(records[name])
+            record["owner_writable"] = True
+            record["stat"] = tree_key(destination, application=True)
+            return name, record
 
         def verify_vendor(name):
             source = sources[name]
             destination = installed / name
             if not stat.S_ISDIR(destination.lstat().st_mode):
                 raise InstallationError(f"Not a physical app bundle: {destination}")
+            owner_writable(destination)
             original = signature(source)
             if (
                 not original
@@ -1172,6 +1219,10 @@ class Installer:
             return name, original
 
         with ThreadPoolExecutor(max_workers=4) as pool:
+            for name, record in pool.map(
+                normalize_current, sorted(migrate_permissions)
+            ):
+                updated[name] = record
             for name, vendor in pool.map(
                 verify_vendor, sorted(sources.keys() - current)
             ):
@@ -1180,6 +1231,7 @@ class Installer:
                 record = {
                     "source": self.application_inputs(source),
                     "identity": self.sha1,
+                    "owner_writable": True,
                 }
                 if vendor:
                     record["installed"] = None
